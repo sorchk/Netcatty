@@ -426,6 +426,18 @@ function createWebServer({
         return;
       }
 
+      if (req.method === "GET" || req.method === "HEAD") {
+        if (!auth.getSession(req.headers.cookie)) {
+          res.writeHead(302, {
+            Location: "/login",
+            "Cache-Control": "no-store",
+            "Content-Length": "0",
+          });
+          res.end();
+          return;
+        }
+      }
+
       const handled = await handleStatic(req, res);
       if (!handled) {
         sendText(res, 405, "Method Not Allowed", { Allow: "GET, HEAD" });

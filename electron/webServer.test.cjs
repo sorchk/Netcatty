@@ -240,13 +240,36 @@ test("GET /login renders a token form and static assets are served", async (t) =
   assert.match(html, /name="token"/);
   assert.match(html, /type="password"/);
 
-  const rootResponse = await fetch(`${base}/`);
+  const { cookie } = await login(base);
+  const rootResponse = await fetch(`${base}/`, { headers: { Cookie: cookie } });
   assert.equal(rootResponse.status, 200);
   assert.equal(await rootResponse.text(), "<!doctype html><title>web shell</title>");
 
-  const assetResponse = await fetch(`${base}/assets/app.js`);
+  const assetResponse = await fetch(`${base}/assets/app.js`, {
+    headers: { Cookie: cookie },
+  });
   assert.equal(assetResponse.status, 200);
   assert.match(assetResponse.headers.get("content-type"), /^text\/javascript/);
+});
+
+test("static routes require a session and redirect to /login", async (t) => {
+  const { base } = await setup(t);
+
+  for (const requestPath of ["/", "/assets/app.js"]) {
+    const response = await fetch(`${base}${requestPath}`, { redirect: "manual" });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("location"), "/login");
+  }
+
+  const { cookie } = await login(base);
+  const rootResponse = await fetch(`${base}/`, { headers: { Cookie: cookie } });
+  assert.equal(rootResponse.status, 200);
+  assert.equal(await rootResponse.text(), "<!doctype html><title>web shell</title>");
+
+  const assetResponse = await fetch(`${base}/assets/app.js`, {
+    headers: { Cookie: cookie },
+  });
+  assert.equal(assetResponse.status, 200);
 });
 
 test("POST /login rejects a wrong token with 401 and re-renders the form", async (t) => {
