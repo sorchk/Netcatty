@@ -1,0 +1,614 @@
+"use strict";
+
+const http = require("node:http");
+const { WebSocketServer, WebSocket } = require("ws");
+const { createAuth } = require("./web/auth.cjs");
+const { createStaticHandler } = require("./web/staticServer.cjs");
+const { createVirtualWebContents } = require("./web/virtualWebContents.cjs");
+const {
+  encodeValue,
+  decodeValue,
+  isProtocolFrame,
+} = require("./web/protocol.cjs");
+
+const HEARTBEAT_INTERVAL_MS = 30 * 1000;
+const MAX_PAYLOAD_BYTES = 64 * 1024 * 1024;
+const MAX_LOGIN_BODY_BYTES = 16 * 1024;
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function renderLoginPage({ error } = {}) {
+  const message = error
+    ? `<p class="error" role="alert">${escapeHtml(error)}</p>`
+    : "";
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Netcatty Web Login</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f1115; color: #e6e8eb; display: flex; min-height: 100vh; align-items: center; justify-content: center; margin: 0; }
+  form { background: #181b22; border: 1px solid #2a2f3a; border-radius: 10px; padding: 28px; width: min(360px, 90vw); display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 18px; margin: 0; }
+  input { padding: 10px 12px; border-radius: 6px; border: 1px solid #2a2f3a; background: #0f1115; color: inherit; font-size: 14px; }
+  button { padding: 10px 12px; border: 0; border-radius: 6px; background: #3b82f6; color: #fff; font-size: 14px; cursor: pointer; }
+  .error { color: #f87171; font-size: 13px; margin: 0; }
+</style>
+</head>
+<body>
+<form method="POST" action="/login">
+  <h1>Netcatty Web</h1>
+  ${message}
+  <input type="password" name="token" autocomplete="current-password" placeholder="Access token" required autofocus>
+  <button type="submit">Sign in</button>
+</form>
+</body>
+</html>
+`;
+}
+
+function sendHtml(req, res, statusCode, html, extraHeaders = {}) {
+  const body = Buffer.from(html, "utf8");
+  res.writeHead(statusCode, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Content-Length": String(body.length),
+    "Cache-Control": "no-store",
+    ...extraHeaders,
+  });
+  if (req.method === "HEAD") {
+    res.end();
+    return;
+  }
+  res.end(body);
+}
+
+function sendText(res, statusCode, message, extraHeaders = {}) {
+  const body = Buffer.from(message, "utf8");
+  res.writeHead(statusCode, {
+    "Content-Type": "text/plain; charset=utf-8",
+    "Content-Length": String(body.length),
+    "Cache-Control": "no-store",
+    ...extraHeaders,
+  });
+  res.end(body);
+}
+
+function readBody(req, limitBytes) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    let settled = false;
+    req.on("data", (chunk) => {
+      if (settled) return;
+      size += chunk.length;
+      if (size > limitBytes) {
+        settled = true;
+        reject(new Error("Request body too large"));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks).toString("utf8"));
+    });
+    req.on("error", (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    });
+  });
+}
+
+function clientIp(req) {
+  return (req.socket && req.socket.remoteAddress) || "unknown";
+}
+
+function decodeArgs(encoded) {
+  if (encoded === undefined) return [];
+  const decoded = decodeValue(encoded);
+  return Array.isArray(decoded) ? decoded : [decoded];
+}
+
+function makeEvent(vc) {
+  return {
+    sender: vc,
+    senderFrame: vc.senderFrame,
+    returnValue: undefined,
+    ports: [],
+    preventDefault() {},
+    reply() {
+      throw new Error("event.reply is not supported in web mode");
+    },
+  };
+}
+
+function serializeError(error) {
+  if (error !== null && typeof error === "object") {
+    return {
+      name: typeof error.name === "string" ? error.name : "Error",
+      message: typeof error.message === "string" ? error.message : String(error),
+      stack: typeof error.stack === "string" ? error.stack : undefined,
+    };
+  }
+  return { name: "Error", message: String(error), stack: undefined };
+}
+
+function rejectUpgrade(socket, statusCode, statusText) {
+  try {
+    socket.end(
+      `HTTP/1.1 ${statusCode} ${statusText}\r\n` +
+        "Connection: close\r\n" +
+        "Content-Length: 0\r\n" +
+        "\r\n",
+    );
+  } catch {
+    try {
+      socket.destroy();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function formatHostForUrl(hostname) {
+  return hostname.includes(":") && !hostname.startsWith("[")
+    ? `[${hostname}]`
+    : hostname;
+}
+
+function createWebServer({
+  host = "127.0.0.1",
+  port = 8787,
+  staticDir,
+  token,
+  registry,
+  sessionTtlMs,
+  logger = console,
+  onClientCreated,
+  onClientDestroyed,
+} = {}) {
+  const auth = createAuth({ token, ttlMs: sessionTtlMs });
+  const handleStatic = createStaticHandler({ staticDir });
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_PAYLOAD_BYTES,
+  });
+
+  const clients = new Set();
+  const clientDisposers = new Map();
+
+  let nextClientId = 1_000_000;
+  let boundPort = port;
+  let boundInfo = null;
+  let startPromise = null;
+  let stopPromise = null;
+  let heartbeatTimer = null;
+
+  function logError(...args) {
+    if (logger && typeof logger.error === "function") {
+      logger.error(...args);
+    }
+  }
+
+  function sendFrame(ws, frame) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    try {
+      ws.send(JSON.stringify(frame));
+    } catch (error) {
+      logError("[Web] failed to send frame:", error);
+    }
+  }
+
+  function sendEvent(ws, channel, args) {
+    if (channel === "port-message") {
+      const info = args && typeof args === "object" ? args : {};
+      sendFrame(ws, {
+        type: "port-message",
+        portId: info.portId,
+        data: info.data,
+      });
+      return;
+    }
+    sendFrame(ws, {
+      type: "event",
+      channel,
+      args: encodeValue(args),
+    });
+  }
+
+  function handleMessage(ws, vc, data, isBinary) {
+    if (isBinary) return;
+    let frame;
+    try {
+      const text = typeof data === "string" ? data : data.toString("utf8");
+      frame = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (!isProtocolFrame(frame)) return;
+
+    try {
+      switch (frame.type) {
+        case "rpc": {
+          const event = makeEvent(vc);
+          const args = decodeArgs(frame.args);
+          Promise.resolve()
+            .then(() => registry.dispatchInvoke(frame.channel, event, args))
+            .then(
+              (result) => {
+                let encoded;
+                try {
+                  encoded = encodeValue(result);
+                } catch (error) {
+                  sendFrame(ws, {
+                    type: "rpc-reply",
+                    id: frame.id,
+                    ok: false,
+                    error: serializeError(error),
+                  });
+                  return;
+                }
+                sendFrame(ws, {
+                  type: "rpc-reply",
+                  id: frame.id,
+                  ok: true,
+                  result: encoded,
+                });
+              },
+              (error) => {
+                sendFrame(ws, {
+                  type: "rpc-reply",
+                  id: frame.id,
+                  ok: false,
+                  error: serializeError(error),
+                });
+              },
+            );
+          break;
+        }
+        case "send": {
+          const event = makeEvent(vc);
+          registry.dispatchSend(frame.channel, event, decodeArgs(frame.args));
+          break;
+        }
+        case "port-message":
+          vc.deliverPortMessage(frame.portId, decodeValue(frame.data));
+          break;
+        case "port-close":
+          vc.closePort(frame.portId);
+          break;
+        default:
+          break;
+      }
+    } catch (error) {
+      logError("[Web] failed to handle frame:", error);
+    }
+  }
+
+  function onConnection(ws, req) {
+    const hostHeader =
+      (req && req.headers && req.headers.host) ||
+      `${formatHostForUrl(host)}:${boundPort}`;
+    const origin = `http://${hostHeader}`;
+    const url = `${origin}/`;
+
+    const vc = createVirtualWebContents({
+      id: (nextClientId += 1),
+      url,
+      origin,
+      sendEvent: (channel, args) => sendEvent(ws, channel, args),
+      openPort: (info) => {
+        sendFrame(ws, {
+          type: "port-open",
+          portId: info.portId,
+          channel: info.channel,
+          message: info.message,
+        });
+      },
+      closePort: (portId) => {
+        sendFrame(ws, { type: "port-close", portId });
+      },
+    });
+
+    let disposed = false;
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      clientDisposers.delete(vc);
+      clients.delete(vc);
+      try {
+        vc.destroy();
+      } catch (error) {
+        logError("[Web] failed to destroy client:", error);
+      }
+      if (typeof onClientDestroyed === "function") {
+        try {
+          onClientDestroyed(vc);
+        } catch (error) {
+          logError("[Web] onClientDestroyed callback failed:", error);
+        }
+      }
+    }
+
+    clientDisposers.set(vc, dispose);
+    clients.add(vc);
+
+    ws.isAlive = true;
+    ws.on("pong", () => {
+      ws.isAlive = true;
+    });
+    ws.on("close", dispose);
+    ws.on("error", () => {
+      dispose();
+      try {
+        ws.terminate();
+      } catch {
+        // ignore
+      }
+    });
+    ws.on("message", (data, isBinary) => {
+      handleMessage(ws, vc, data, isBinary);
+    });
+
+    if (typeof onClientCreated === "function") {
+      try {
+        onClientCreated(vc);
+      } catch (error) {
+        logError("[Web] onClientCreated callback failed:", error);
+      }
+    }
+  }
+
+  async function handleLogin(req, res) {
+    const ip = clientIp(req);
+
+    if (auth.isRateLimited(ip)) {
+      sendHtml(
+        req,
+        res,
+        403,
+        renderLoginPage({ error: "Too many failed attempts. Try again later." }),
+      );
+      return;
+    }
+
+    let tokenValue = "";
+    try {
+      const body = await readBody(req, MAX_LOGIN_BODY_BYTES);
+      tokenValue = new URLSearchParams(body).get("token") || "";
+    } catch {
+      sendHtml(req, res, 400, renderLoginPage({ error: "Invalid request." }));
+      return;
+    }
+
+    if (!auth.verifyToken(tokenValue)) {
+      auth.recordFailure(ip);
+      sendHtml(req, res, 401, renderLoginPage({ error: "Invalid token." }));
+      return;
+    }
+
+    auth.clearFailures(ip);
+    const sid = auth.createSession();
+    res.writeHead(302, {
+      Location: "/",
+      "Set-Cookie": auth.cookieHeader(sid),
+      "Cache-Control": "no-store",
+      "Content-Length": "0",
+    });
+    res.end();
+  }
+
+  async function handleRequest(req, res) {
+    try {
+      const rawUrl = typeof req.url === "string" && req.url.length > 0 ? req.url : "/";
+      const pathname = rawUrl.split("?")[0];
+
+      if (pathname === "/login") {
+        if (req.method === "GET" || req.method === "HEAD") {
+          sendHtml(req, res, 200, renderLoginPage());
+          return;
+        }
+        if (req.method === "POST") {
+          await handleLogin(req, res);
+          return;
+        }
+        sendText(res, 405, "Method Not Allowed", { Allow: "GET, HEAD, POST" });
+        return;
+      }
+
+      const handled = await handleStatic(req, res);
+      if (!handled) {
+        sendText(res, 405, "Method Not Allowed", { Allow: "GET, HEAD" });
+      }
+    } catch (error) {
+      logError("[Web] request failed:", error);
+      if (res.headersSent) {
+        try {
+          res.end();
+        } catch {
+          // ignore
+        }
+      } else {
+        try {
+          sendText(res, 500, "Internal Server Error");
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
+  const server = http.createServer((req, res) => {
+    handleRequest(req, res);
+  });
+
+  server.on("upgrade", (req, socket, head) => {
+    socket.on("error", () => {});
+    const rawUrl = typeof req.url === "string" && req.url.length > 0 ? req.url : "/";
+    const pathname = rawUrl.split("?")[0];
+
+    if (pathname !== "/ws") {
+      socket.destroy();
+      return;
+    }
+
+    const originHeader = req.headers.origin;
+    if (originHeader) {
+      const normalizedOrigin = String(originHeader).toLowerCase();
+      const hostHeader = String(req.headers.host || "").toLowerCase();
+      const allowedHttp = `http://${hostHeader}`;
+      const allowedHttps = `https://${hostHeader}`;
+      if (normalizedOrigin !== allowedHttp && normalizedOrigin !== allowedHttps) {
+        rejectUpgrade(socket, 403, "Forbidden");
+        return;
+      }
+    }
+
+    if (!auth.getSession(req.headers.cookie)) {
+      rejectUpgrade(socket, 401, "Unauthorized");
+      return;
+    }
+
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      onConnection(ws, req);
+    });
+  });
+
+  function startHeartbeat() {
+    if (heartbeatTimer) return;
+    heartbeatTimer = setInterval(() => {
+      for (const ws of wss.clients) {
+        if (ws.isAlive === false) {
+          try {
+            ws.terminate();
+          } catch {
+            // ignore
+          }
+          continue;
+        }
+        ws.isAlive = false;
+        try {
+          ws.ping();
+        } catch {
+          // ignore
+        }
+      }
+    }, HEARTBEAT_INTERVAL_MS);
+    if (typeof heartbeatTimer.unref === "function") {
+      heartbeatTimer.unref();
+    }
+  }
+
+  function start() {
+    if (boundInfo) return Promise.resolve(boundInfo);
+    if (startPromise) return startPromise;
+
+    startPromise = new Promise((resolve, reject) => {
+      const onError = (error) => {
+        server.off("listening", onListening);
+        startPromise = null;
+        reject(error);
+      };
+      const onListening = () => {
+        server.off("error", onError);
+        const address = server.address();
+        const actualPort =
+          address && typeof address === "object" ? address.port : port;
+        boundPort = actualPort;
+        const displayHost =
+          host === "0.0.0.0" || host === "::" ? "127.0.0.1" : host;
+        const url = `http://${formatHostForUrl(displayHost)}:${actualPort}`;
+        boundInfo = { host, port: actualPort, url };
+        startHeartbeat();
+        resolve(boundInfo);
+      };
+      server.once("error", onError);
+      server.once("listening", onListening);
+      server.listen(port, host);
+    });
+
+    return startPromise;
+  }
+
+  async function stop() {
+    if (stopPromise) return stopPromise;
+
+    stopPromise = (async () => {
+      if (heartbeatTimer) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+      }
+
+      for (const ws of Array.from(wss.clients)) {
+        try {
+          ws.terminate();
+        } catch {
+          // ignore
+        }
+      }
+      for (const dispose of Array.from(clientDisposers.values())) {
+        dispose();
+      }
+
+      await new Promise((resolve) => {
+        let wssDone = false;
+        let serverDone = !server.listening;
+        const finish = () => {
+          if (wssDone && serverDone) resolve();
+        };
+
+        try {
+          wss.close(() => {
+            wssDone = true;
+            finish();
+          });
+        } catch {
+          wssDone = true;
+        }
+
+        if (server.listening) {
+          server.close(() => {
+            serverDone = true;
+            finish();
+          });
+          if (typeof server.closeIdleConnections === "function") {
+            server.closeIdleConnections();
+          }
+        } else {
+          serverDone = true;
+        }
+        finish();
+      });
+
+      boundInfo = null;
+      startPromise = null;
+    })();
+
+    return stopPromise;
+  }
+
+  function broadcast(channel, args = []) {
+    const list = Array.isArray(args) ? args : [args];
+    for (const vc of Array.from(clients)) {
+      vc.send(channel, ...list);
+    }
+  }
+
+  function getClients() {
+    return Array.from(clients);
+  }
+
+  return { start, stop, broadcast, getClients };
+}
+
+module.exports = { createWebServer };
