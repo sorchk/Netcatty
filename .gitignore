@@ -85,6 +85,8 @@
 !skills/**
 !types/
 !types/**
+!web/
+!web/**
 
 # --- Layer 3: classical denylist (applies inside allowlisted trees) ---
 
@@ -109,6 +111,7 @@ dist-ssr
 coverage
 .vite
 *.asar
+web/generated
 
 # Root / packaging outputs (also blocked by Layer 1; kept for nested paths)
 /build/*
