@@ -17,6 +17,7 @@ const UNIT_ROOT_DIRS = [
   "lib",
   "packages",
   "scripts",
+  "web",
 ];
 
 const UNIT_ROOT_FILES = ["vite.config.test.ts"];
