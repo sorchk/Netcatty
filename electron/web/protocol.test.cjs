@@ -68,6 +68,29 @@ test("encodes a subarray view using only its visible bytes", () => {
   assert.deepEqual(encodeValue(view), { __ncBytes: "AgM=" });
 });
 
+test("round-trips binary values without a Buffer global", () => {
+  const originalBuffer = globalThis.Buffer;
+  try {
+    globalThis.Buffer = undefined;
+
+    const bytes = new Uint8Array([0, 128, 255, 16, 32, 127, 65, 200]);
+    const encoded = encodeValue(bytes);
+    assert.equal(encoded.__ncBytes, "AID/ECB/Qcg=");
+
+    const decoded = decodeValue(encoded);
+    assert.ok(decoded instanceof Uint8Array);
+    assert.deepEqual(Array.from(decoded), Array.from(bytes));
+
+    const emptyEncoded = encodeValue(new Uint8Array([]));
+    assert.deepEqual(emptyEncoded, { __ncBytes: "" });
+    const emptyDecoded = decodeValue(emptyEncoded);
+    assert.ok(emptyDecoded instanceof Uint8Array);
+    assert.equal(emptyDecoded.length, 0);
+  } finally {
+    globalThis.Buffer = originalBuffer;
+  }
+});
+
 test("encodes errors as name, message and stack markers", () => {
   const error = new RangeError("out of range");
   const encoded = encodeValue(error);

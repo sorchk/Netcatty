@@ -19,6 +19,33 @@ function defineOwn(target, key, value) {
   });
 }
 
+function bytesToBase64(value) {
+  if (typeof Buffer !== "undefined") {
+    const bytes = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+    return bytes.toString("base64");
+  }
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let offset = 0; offset < value.length; offset += chunkSize) {
+    binary += String.fromCharCode(
+      ...value.subarray(offset, offset + chunkSize),
+    );
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(base64) {
+  if (typeof Buffer !== "undefined") {
+    return new Uint8Array(Buffer.from(base64, "base64"));
+  }
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
 function encodeValue(value, seen = new Set()) {
   if (
     value === undefined ||
@@ -31,8 +58,7 @@ function encodeValue(value, seen = new Set()) {
     return value;
   }
   if (value instanceof Uint8Array) {
-    const bytes = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
-    return { __ncBytes: bytes.toString("base64") };
+    return { __ncBytes: bytesToBase64(value) };
   }
   if (value instanceof Error) {
     return {
@@ -69,7 +95,7 @@ function decodeValue(value, seen = new Set()) {
     return undefined;
   }
   if (typeof value.__ncBytes === "string") {
-    return new Uint8Array(Buffer.from(value.__ncBytes, "base64"));
+    return base64ToBytes(value.__ncBytes);
   }
   if (value.__ncError !== null && typeof value.__ncError === "object") {
     const info = value.__ncError;
