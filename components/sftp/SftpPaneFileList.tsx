@@ -22,6 +22,7 @@ import { isExtractableArchive } from "../../domain/sftpArchive";
 import { SftpFileRow } from "./SftpFileRow";
 import type { SftpListDensity } from "../../domain/sftpListDensity";
 import { SftpColumnMenuItems } from "./SftpColumnMenuItems";
+import { isWebMode } from "../../domain/webMode";
 import { getSftpVirtualListScrollTop } from "../../domain/sftpVirtualList";
 import {
   getSftpListUploadFilesTargetPath,
@@ -272,6 +273,7 @@ export const SftpPaneFileList: React.FC<SftpPaneFileListProps> = React.memo(({
   const folderUploadEnabled = shouldShowSftpUploadFolderMenu({
     isLocal,
     hasFolderUpload: !!onUploadExternalFolder,
+    isWeb: isWebMode(),
   });
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const uploadTargetPathRef = useRef<string | undefined>(undefined);

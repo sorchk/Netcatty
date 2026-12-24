@@ -215,6 +215,7 @@ export const useSftpViewFileOps = ({
   );
 
   const handleSelectSystemApp = useCallback(async (): Promise<SystemAppInfo | null> => {
+    if (isWebMode()) return null;
     const result = await sftpRef.current.selectApplication();
     if (result) {
       return { path: result.path, name: result.name };
@@ -478,15 +479,18 @@ export const useSftpViewFileOps = ({
 
   const handleUploadExternalFolderForSide = useCallback(
     async (side: "left" | "right", targetPath?: string) => {
+      if (isWebMode()) {
+        toast.error(t("sftp.error.uploadFailed"), "SFTP");
+        return;
+      }
       if (!selectDirectory) {
         toast.error(t("sftp.error.uploadFailed"), "SFTP");
         return;
       }
 
-      const selectedDirectory = await selectDirectory(t("sftp.context.uploadFolder"));
-      if (!selectedDirectory) return;
-
       try {
+        const selectedDirectory = await selectDirectory(t("sftp.context.uploadFolder"));
+        if (!selectedDirectory) return;
         const results = await sftpRef.current.uploadExternalFolderPath(side, selectedDirectory, targetPath);
         const folderName = selectedDirectory.split(/[/\\]/).filter(Boolean).pop() || selectedDirectory;
         reportSftpUploadResults({

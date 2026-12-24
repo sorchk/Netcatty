@@ -42,6 +42,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
 import { Toggle, Select, SettingRow, SectionHeader, SettingCard, SettingHint, SettingsAnchor, SettingsTabContent } from "../settings-ui";
 import { cn } from "../../../lib/utils";
 import { isAppLockOverlayActive } from '../../../infrastructure/appLockOverlayDom';
+import { isWebMode } from '../../../domain/webMode';
 import { AppLockSettingsSection } from './AppLockSettingsSection';
 
 interface CrashLogFile {
@@ -700,6 +701,7 @@ const SettingsSystemTab: React.FC<SettingsSystemTabProps> = ({
   ];
   return (
     <SettingsTabContent value="system">
+          {!isWebMode() && (<>
           <SectionHeader title={t('settings.update.title')} anchorId="system-update" />
             <SettingCard className="space-y-3 py-4">
               {/* Current version */}
@@ -835,7 +837,9 @@ const SettingsSystemTab: React.FC<SettingsSystemTabProps> = ({
               )}
               {t('settings.update.hint')}
             </SettingHint>
+          </>)}
 
+          {!isWebMode() && (<>
           <SectionHeader title={t("settings.autoLaunch.title")} />
             <SettingCard className="py-4">
               <SettingRow
@@ -854,6 +858,7 @@ const SettingsSystemTab: React.FC<SettingsSystemTabProps> = ({
                 />
               </SettingRow>
             </SettingCard>
+          </>)}
 
           <SectionHeader title={t("settings.system.networkProxy.title")} />
             <SettingCard className="space-y-4 py-4">
@@ -920,14 +925,16 @@ const SettingsSystemTab: React.FC<SettingsSystemTabProps> = ({
               {t("settings.system.networkProxy.hint")}
             </SettingHint>
 
-          <AppLockSettingsSection
-            appLockSettings={appLockSettings}
-            setAppLockTimeoutMinutes={setAppLockTimeoutMinutes}
-            requestAppLockDisable={requestAppLockDisable}
-            requestAppLockPasswordChange={requestAppLockPasswordChange}
-            appLockSystemUnlockStatus={appLockSystemUnlockStatus}
-            setAppLockSystemUnlockEnabled={setAppLockSystemUnlockEnabled}
-          />
+          {!isWebMode() && (
+            <AppLockSettingsSection
+              appLockSettings={appLockSettings}
+              setAppLockTimeoutMinutes={setAppLockTimeoutMinutes}
+              requestAppLockDisable={requestAppLockDisable}
+              requestAppLockPasswordChange={requestAppLockPasswordChange}
+              appLockSystemUnlockStatus={appLockSystemUnlockStatus}
+              setAppLockSystemUnlockEnabled={setAppLockSystemUnlockEnabled}
+            />
+          )}
 
           <SectionHeader title={t("settings.system.credentials.title")} />
             <SettingsAnchor anchorId="system-credentials">
@@ -1785,34 +1792,36 @@ const SettingsSystemTab: React.FC<SettingsSystemTabProps> = ({
                 )}
               </div>
 
-              {/* Close to Tray */}
-              <SettingRow
-                anchorId="system-close-to-tray"
-                label={t("settings.globalHotkey.closeToTray")}
-                description={t("settings.globalHotkey.closeToTrayDesc")}
-              >
-                <Toggle
-                  checked={closeToTray}
-                  onChange={setCloseToTray}
-                />
-              </SettingRow>
+              {!isWebMode() && (<>
+                {/* Close to Tray */}
+                <SettingRow
+                  anchorId="system-close-to-tray"
+                  label={t("settings.globalHotkey.closeToTray")}
+                  description={t("settings.globalHotkey.closeToTrayDesc")}
+                >
+                  <Toggle
+                    checked={closeToTray}
+                    onChange={setCloseToTray}
+                  />
+                </SettingRow>
 
-              {/* Show System Tray Icon */}
-              <SettingRow
-                anchorId="system-show-tray-icon"
-                label={t("settings.globalHotkey.showTrayIcon")}
-                description={t("settings.globalHotkey.showTrayIconDesc")}
-              >
-                <Toggle
-                  checked={showTrayIcon}
-                  onChange={setShowTrayIcon}
-                />
-              </SettingRow>
-              {!showTrayIcon && (
-                <p className="text-sm text-muted-foreground">
-                  {t("settings.globalHotkey.showTrayIconHiddenHint")}
-                </p>
-              )}
+                {/* Show System Tray Icon */}
+                <SettingRow
+                  anchorId="system-show-tray-icon"
+                  label={t("settings.globalHotkey.showTrayIcon")}
+                  description={t("settings.globalHotkey.showTrayIconDesc")}
+                >
+                  <Toggle
+                    checked={showTrayIcon}
+                    onChange={setShowTrayIcon}
+                  />
+                </SettingRow>
+                {!showTrayIcon && (
+                  <p className="text-sm text-muted-foreground">
+                    {t("settings.globalHotkey.showTrayIconHiddenHint")}
+                  </p>
+                )}
+              </>)}
             </SettingCard>
 
             <SettingHint>

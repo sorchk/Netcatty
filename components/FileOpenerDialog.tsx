@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useI18n } from '../application/i18n/I18nProvider';
 import type { FileOpenerType, SystemAppInfo } from '../lib/sftpFileUtils';
 import { getFileExtension, hasFileExtension, isKnownBinaryFile } from '../lib/sftpFileUtils';
+import { isWebMode } from '../domain/webMode';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
 
@@ -90,18 +91,20 @@ const FileOpenerDialog: React.FC<FileOpenerDialogProps> = ({
           )}
 
           {/* System application option */}
-          <Button
-            variant="outline"
-            className="w-full justify-start gap-3 h-12"
-            onClick={handleSelectSystemApp}
-            disabled={isSelectingApp}
-          >
-            <FolderOpen size={18} className="text-primary" />
-            <div className="text-left">
-              <div className="font-medium text-sm">{t('sftp.opener.systemApp')}</div>
-              <div className="text-xs text-muted-foreground">{t('sftp.opener.systemAppDescription')}</div>
-            </div>
-          </Button>
+          {!isWebMode() && (
+            <Button
+              variant="outline"
+              className="w-full justify-start gap-3 h-12"
+              onClick={handleSelectSystemApp}
+              disabled={isSelectingApp}
+            >
+              <FolderOpen size={18} className="text-primary" />
+              <div className="text-left">
+                <div className="font-medium text-sm">{t('sftp.opener.systemApp')}</div>
+                <div className="text-xs text-muted-foreground">{t('sftp.opener.systemAppDescription')}</div>
+              </div>
+            </Button>
+          )}
 
         </div>
 

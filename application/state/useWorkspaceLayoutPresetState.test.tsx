@@ -157,6 +157,87 @@ test('saved default resolves per session with fresh ids and protocol-aware pruni
   }
 });
 
+test('web mode prunes AI and plugin panes from restored default layouts', async () => {
+  const values = new Map<string, string>();
+  const fakeStorage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value); },
+    removeItem: (key: string) => { values.delete(key); },
+  };
+  const globals = globalThis as typeof globalThis & {
+    IS_REACT_ACT_ENVIRONMENT?: boolean;
+    localStorage?: typeof fakeStorage;
+    window?: { __NETCATTY_WEB__?: boolean };
+  };
+  const previousActEnvironment = globals.IS_REACT_ACT_ENVIRONMENT;
+  const previousLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: fakeStorage,
+    configurable: true,
+  });
+
+  let state: ReturnType<typeof useWorkspaceLayoutPresetState> | null = null;
+  const Probe = () => {
+    state = useWorkspaceLayoutPresetState();
+    return null;
+  };
+
+  let layout = createSidePanelLayout('scripts', 'pane-scripts');
+  layout = splitSidePanelPane(layout, 'pane-scripts', 'ai', 'horizontal', {
+    paneId: 'pane-ai',
+    splitId: 'split-ai',
+  }, 400);
+  layout = splitSidePanelPane(layout, 'pane-ai', 'plugin-view:demo', 'vertical', {
+    paneId: 'pane-plugin',
+    splitId: 'split-plugin',
+  }, 400);
+
+  try {
+    await act(async () => {
+      create(React.createElement(Probe));
+    });
+    assert.ok(state);
+    let saved = false;
+    await act(async () => {
+      saved = state?.saveWorkspaceLayoutAsDefault(layout) ?? false;
+    });
+    assert.equal(saved, true);
+
+    const desktopResolved = state.resolveDefaultLayoutForSession({ protocol: 'ssh' });
+    assert.ok(desktopResolved);
+    assert.deepEqual(
+      collectSidePanelPanes(desktopResolved.layout.root).map((pane) => pane.tool),
+      ['scripts', 'ai', 'plugin-view:demo'],
+    );
+
+    Object.defineProperty(globalThis, 'window', {
+      value: { __NETCATTY_WEB__: true },
+      configurable: true,
+    });
+    const webResolved = state.resolveDefaultLayoutForSession({ protocol: 'ssh' });
+    assert.ok(webResolved);
+    assert.deepEqual(
+      collectSidePanelPanes(webResolved.layout.root).map((pane) => pane.tool),
+      ['scripts'],
+    );
+    assert.equal(webResolved.focusedTool, 'scripts');
+  } finally {
+    if (previousWindow) {
+      Object.defineProperty(globalThis, 'window', previousWindow);
+    } else {
+      delete (globalThis as { window?: unknown }).window;
+    }
+    if (previousLocalStorage) {
+      Object.defineProperty(globalThis, 'localStorage', previousLocalStorage);
+    } else {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+    globals.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
+  }
+});
+
 test('saving falls back to false when persistence rejects the write', async () => {
   const fakeStorage = {
     getItem: () => null,

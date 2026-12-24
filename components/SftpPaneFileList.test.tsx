@@ -30,6 +30,7 @@ test("upload folder menu is shown only for remote panes with a folder upload han
   assert.equal(shouldShowSftpUploadFolderMenu({ isLocal: false, hasFolderUpload: true }), true);
   assert.equal(shouldShowSftpUploadFolderMenu({ isLocal: true, hasFolderUpload: true }), false);
   assert.equal(shouldShowSftpUploadFolderMenu({ isLocal: false, hasFolderUpload: false }), false);
+  assert.equal(shouldShowSftpUploadFolderMenu({ isLocal: false, hasFolderUpload: true, isWeb: true }), false);
 });
 
 test("directory row upload targets that directory without using its name in the label", () => {

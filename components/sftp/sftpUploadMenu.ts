@@ -13,10 +13,12 @@ export const shouldShowSftpUploadFilesMenu = ({
 export const shouldShowSftpUploadFolderMenu = ({
   isLocal,
   hasFolderUpload,
+  isWeb = false,
 }: {
   isLocal: boolean;
   hasFolderUpload: boolean;
-}) => !isLocal && hasFolderUpload;
+  isWeb?: boolean;
+}) => !isLocal && hasFolderUpload && !isWeb;
 
 export const getSftpListUploadFilesTargetPath = (
   entry: SftpFileEntry,

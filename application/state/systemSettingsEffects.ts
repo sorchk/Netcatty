@@ -12,6 +12,7 @@ import {
   STORAGE_KEY_HTTP_NETWORK_PROXY,
 } from '../../infrastructure/config/storageKeys';
 import { resolveAppIconVariant, type AppIconVariant } from '../../domain/appIconVariant';
+import { isWebMode } from '../../domain/webMode';
 import {
   normalizeHttpNetworkProxySettings,
   type HttpNetworkProxySettings,
@@ -167,7 +168,7 @@ export function useSystemSettingsEffects({
 
   // Persist and sync close to tray setting
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || isWebMode()) return;
     // Update main process tray behavior (needed on mount)
     const bridge = netcattyBridge.get();
     if (bridge?.setCloseToTray) {
@@ -185,7 +186,7 @@ export function useSystemSettingsEffects({
   // effect above (declaration order) so a hidden icon destroys the tray that
   // close-to-tray's mount-time push may have just created.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || isWebMode()) return;
     // Update main process tray visibility (needed on mount)
     const bridge = netcattyBridge.get();
     if (bridge?.setShowTrayIcon) {
@@ -203,7 +204,7 @@ export function useSystemSettingsEffects({
   // is the real source of truth (the user may have toggled it outside the
   // app), localStorage is only an optimistic cache for first paint.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || isWebMode()) return;
     const bridge = netcattyBridge.get();
     if (!bridge?.getAutoLaunch) return;
     let cancelled = false;
@@ -230,7 +231,7 @@ export function useSystemSettingsEffects({
 
   // Push auto-launch changes to the main process and cache the result.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || isWebMode()) return;
     if (!persistMountedRef.current) return;
     const bridge = netcattyBridge.get();
     if (!bridge?.setAutoLaunch) return;
@@ -403,7 +404,7 @@ export function useSystemSettingsEffects({
   // This reconciles localStorage (renderer) with auto-update-pref.json (main)
   // in case localStorage was cleared or is stale.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || isWebMode()) return;
     const bridge = netcattyBridge.get();
     void bridge?.getAutoUpdate?.().then((result) => {
       if (result && typeof result.enabled === 'boolean') {
@@ -420,7 +421,7 @@ export function useSystemSettingsEffects({
   // Persist auto-update enabled setting.
   // Initial mount still writes localStorage, but skips cross-window/main-process IPC.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || isWebMode()) return;
     localStorageAdapter.writeString(STORAGE_KEY_AUTO_UPDATE_ENABLED, autoUpdateEnabled ? 'true' : 'false');
     if (!persistMountedRef.current) return;
     notifySettingsChanged(STORAGE_KEY_AUTO_UPDATE_ENABLED, autoUpdateEnabled);

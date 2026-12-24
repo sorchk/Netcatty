@@ -18,6 +18,7 @@ import { startSftpFileDrag, localFileDragMoveEffect, getLocalFileDragSources, ta
 import { toast } from '../ui/toast';
 import { useI18n } from '../../application/i18n/I18nProvider';
 import { SftpColumnMenuItems } from './SftpColumnMenuItems';
+import { isWebMode } from '../../domain/webMode';
 import {
   shouldShowSftpUploadFolderMenu,
   shouldShowSftpUploadFilesMenu,
@@ -114,6 +115,7 @@ export const SftpPaneTreeView = React.memo<SftpPaneTreeViewProps>(({
   const folderUploadEnabled = shouldShowSftpUploadFolderMenu({
     isLocal: !!pane.connection?.isLocal,
     hasFolderUpload: !!onUploadExternalFolder,
+    isWeb: isWebMode(),
   });
   const triggerUploadPicker = useCallback((targetPath?: string) => {
     if (!uploadEnabled) return;

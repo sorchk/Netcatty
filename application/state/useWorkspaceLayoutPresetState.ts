@@ -3,9 +3,11 @@ import { useCallback } from 'react';
 import {
   collectSidePanelPanes,
   getFocusedSidePanelPane,
+  isPluginSidePanelTool,
   type SidePanelLayout,
   type SidePanelTool,
 } from '../../domain/sidePanelLayout';
+import { isWebMode } from '../../domain/webMode';
 import {
   shouldAutoOpenSftpForHost,
   type AutoOpenSftpHost,
@@ -73,6 +75,7 @@ export function useWorkspaceLayoutPresetState() {
       const usable = withoutUnavailableSidePanelTools(
         preset.layout,
         (tool) => {
+          if (isWebMode() && (tool === 'ai' || isPluginSidePanelTool(tool))) return false;
           if (tool === 'sftp') return allowSftp;
           if (tool === 'browser') return sftpTransportSupported;
           return true;

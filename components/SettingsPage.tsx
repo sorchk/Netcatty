@@ -30,6 +30,7 @@ import { PluginContributionHost } from "./plugins/PluginContributionHost";
 import { PluginPermissionHost } from "./plugins/PluginPermissionHost";
 import { isNativeCloseTabBound } from "../application/state/windowCommandClose";
 import { getSettingsWindowClassName } from "./settings/settingsWindowChrome";
+import { isWebMode } from "../domain/webMode";
 
 const LazySettingsApplicationTab = lazy(() => import("./SettingsApplicationTab"));
 const LazySettingsAppearanceTab = lazy(() => import("./settings/tabs/SettingsAppearanceTab"));
@@ -397,8 +398,11 @@ const SettingsPageContent: React.FC<{ settings: SettingsState; appLock?: AppLock
 
     useEffect(() => {
         if (!request) return;
-        if (activeTab !== request.tab) {
-            setActiveTab(request.tab);
+        const requestedTab = isWebMode() && request.tab === "file-associations"
+            ? "application"
+            : request.tab;
+        if (activeTab !== requestedTab) {
+            setActiveTab(requestedTab);
             return;
         }
         // Nested tabs (AI / Sync) read `request` to switch sub-tabs. Keep it until
@@ -499,13 +503,15 @@ const SettingsPageContent: React.FC<{ settings: SettingsState; appLock?: AppLock
                             <Keyboard size={14} className={settingsTabIconClassName} />
                             <span className={settingsTabLabelClassName}>{t("settings.tab.shortcuts")}</span>
                         </TabsTrigger>
-                        <TabsTrigger
-                            value="file-associations"
-                            className={settingsTabTriggerClassName}
-                        >
-                            <FileType size={14} className={settingsTabIconClassName} />
-                            <span className={settingsTabLabelClassName}>{t("settings.tab.sftpFileAssociations")}</span>
-                        </TabsTrigger>
+                        {!isWebMode() && (
+                            <TabsTrigger
+                                value="file-associations"
+                                className={settingsTabTriggerClassName}
+                            >
+                                <FileType size={14} className={settingsTabIconClassName} />
+                                <span className={settingsTabLabelClassName}>{t("settings.tab.sftpFileAssociations")}</span>
+                            </TabsTrigger>
+                        )}
                         <TabsTrigger
                             value="ai"
                             className={settingsTabTriggerClassName}
@@ -647,7 +653,7 @@ const SettingsPageContent: React.FC<{ settings: SettingsState; appLock?: AppLock
                         </SettingsLazyTab>
                     )}
 
-                    {mountedTabs.has("file-associations") && (
+                    {!isWebMode() && mountedTabs.has("file-associations") && (
                         <SettingsLazyTab value="file-associations">
                             <LazySettingsFileAssociationsTab />
                         </SettingsLazyTab>
