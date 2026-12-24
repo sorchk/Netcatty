@@ -324,7 +324,7 @@ function createBridgeRegistrar(context) {
     const { toElectronAccelerator } = require("../plugins/keybindings.cjs");
     const { startPluginHost } = require("../plugins/hostBootstrap.cjs");
     perfTrace.mark("main:plugin-host:start");
-    const pluginHostService = startPluginHost({
+    const pluginHostService = process.env.NETCATTY_WEB !== "1" ? startPluginHost({
       env: process.env,
       createService: () => {
         const { createPluginHostService } = require("../plugins/hostService.cjs");
@@ -397,9 +397,9 @@ function createBridgeRegistrar(context) {
         return registerPluginShutdown(handler);
       },
       logger: console,
-    });
+    }) : null;
     perfTrace.mark("main:plugin-host:end");
-    registerPluginBridge(ipcMain, {
+    if (process.env.NETCATTY_WEB !== "1") registerPluginBridge(ipcMain, {
       manager: pluginHostService?.manager,
       interactionService: pluginHostService?.interactionService,
       permissionEngine: pluginHostService?.permissionEngine,

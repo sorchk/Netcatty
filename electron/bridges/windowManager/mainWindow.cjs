@@ -409,6 +409,7 @@ function createMainWindowApi(ctx) {
         persistWindowState = registerAsMainWindow,
         registerAsAppContentWindow = true,
         startHidden = false,
+        headless = false,
       } = options;
       const rendererHash = typeof route === "string" && route.trim()
         ? `#/${route.trim().replace(/^#?\/*/, "")}`
@@ -895,7 +896,7 @@ function createMainWindowApi(ctx) {
 
       win.on("show", () => {
         safeSend("netcatty:window:shown");
-        if (startHidden) {
+        if (startHidden && !headless) {
           // The hidden-launch tray pin exists so a --hidden cold start is
           // never a windowless, trayless zombie; once this window is
           // actually visible that concern no longer applies, so hand tray
@@ -919,7 +920,9 @@ function createMainWindowApi(ctx) {
     
       // Defer show until renderer is ready; use fallback timeout to avoid keeping window hidden forever.
       // Production gets a shorter timeout since the splash screen provides visual feedback.
-      setupDeferredShow(win, { timeoutMs: isDev ? 3000 : 1500, startHidden });
+      if (!headless) {
+        setupDeferredShow(win, { timeoutMs: isDev ? 3000 : 1500, startHidden });
+      }
     
       win.webContents.on("did-create-window", (childWindow) => {
         try {
@@ -960,6 +963,10 @@ function createMainWindowApi(ctx) {
       perfTrace.mark("main:register-bridges:start");
       onRegisterBridge?.(win);
       perfTrace.mark("main:register-bridges:end");
+
+      if (headless) {
+        return win;
+      }
 
       if (startHidden) {
         // Belt-and-suspenders: guarantee a tray icon exists as soon as

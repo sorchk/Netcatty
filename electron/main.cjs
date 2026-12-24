@@ -78,6 +78,8 @@ try {
 } catch {
   electronModule = require("electron");
 }
+const { startWebMode } = require("./web/startWebMode.cjs");
+const isWebMode = process.env.NETCATTY_WEB === "1";
 
 const { app, BrowserWindow, Menu, protocol, shell, clipboard, session, ipcMain } = electronModule || {};
 if (!app || !BrowserWindow) {
@@ -646,7 +648,7 @@ const registerBridges = createBridgeRegistrar({
   terminalBridge,
   crashLogBridge,
   ptyProcessTree,
-  ensureMainWindow: createAndShowMainWindow,
+  ensureMainWindow: isWebMode ? async () => getWindowManager().getMainWindow() : createAndShowMainWindow,
   getOauthBridge,
   getGithubAuthBridge,
   getGoogleAuthBridge,
@@ -1417,6 +1419,15 @@ if (!gotLock) {
   // Application lifecycle
   perfTrace.mark("main:modules-loaded");
   app.whenReady().then(async () => {
+    if (isWebMode) {
+      try {
+        await startWebMode({ electronModule, app, path, fs, preload, effectiveDevServerUrl, isDev, electronDir, appPath, appIconManager, registerBridges, getWindowManager });
+      } catch (error) {
+        console.error("[Web] Failed to start web mode:", error);
+        app.exit(1);
+      }
+      return;
+    }
     perfTrace.mark("main:when-ready");
     registerAppProtocol();
     registerMediaProtocol();
@@ -1690,6 +1701,7 @@ if (!gotLock) {
   // reactivation — re-apply App Lock so a later reopen does not inherit an
   // unlocked runtime from the previous session in this process.
   app.on("window-all-closed", () => {
+    if (isWebMode) return;
     if (process.platform !== "darwin") {
       app.quit();
       return;
@@ -1752,6 +1764,7 @@ if (!gotLock) {
   };
 
   app.on("before-quit", (event) => {
+    if (isWebMode) return;
     const { ipcMain: _ipcMain } = electronModule;
     // Target app-content windows explicitly. Falling back to
     // BrowserWindow.getAllWindows() could pick tray/settings windows whose
