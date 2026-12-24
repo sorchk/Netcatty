@@ -1,0 +1,17 @@
+# Never send local installs, build output or agent state to the daemon.
+.git
+.agents
+.github
+.superpowers
+.cache
+.home
+.npm-cache
+node_modules
+**/node_modules
+dist
+coverage
+*.log
+.env
+.env.*
+.DS_Store
+public/web-preload.js

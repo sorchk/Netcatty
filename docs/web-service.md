@@ -71,6 +71,43 @@ printed.
 Open the URL in a browser, sign in with the token, and the UI loads. Stop the
 service with Ctrl+C or SIGTERM; the server closes its sockets and exits.
 
+## Docker
+
+The `Dockerfile` at the repository root packages the web service. The image
+runs the Electron main process under Xvfb as the unprivileged `netcatty` user
+(uid 10001), sets `NETCATTY_WEB=1`, `NETCATTY_WEB_HOST=0.0.0.0`,
+`NETCATTY_WEB_PORT=8787` and `NETCATTY_WEB_STATIC_DIR=/app/dist`, and disables
+the Chromium sandbox with `NETCATTY_NO_SANDBOX=1` (the container boundary is
+the isolation; it also disables the GPU and runs it in-process, and uses a
+disk-backed `/dev/shm`). Override any of them with `-e`.
+
+Build linux/amd64 and linux/arm64 images with the helper script:
+
+```bash
+scripts/build-docker.sh                       # both platforms, per-arch local tags
+scripts/build-docker.sh --push --tag 1.0.0    # multi-arch manifest in a registry
+```
+
+`--load` can only load one platform at a time, so without `--push` the script
+loads `netcatty-web:<tag>-amd64` and `netcatty-web:<tag>-arm64`. Building a
+non-native platform needs QEMU emulation:
+`docker run --privileged --rm tonistiigi/binfmt --install all`.
+
+`docker-compose.yml` is a working example: it binds the port to loopback, reads
+the token from `.env`, keeps `/home/netcatty/.config` in a named
+volume, and gives Chromium 256 MiB of shared memory.
+
+```bash
+printf 'NETCATTY_WEB_TOKEN=%s\n' "$(openssl rand -base64 32)" > .env
+docker compose up -d --build
+```
+
+Sessions live in memory, so restarting the container signs everyone out. Behind
+a reverse proxy, preserve the `Host` header and set `X-Forwarded-Proto` as
+described above. Vault secrets fall back to `basic_text` unless the container
+has a Secret Service; set `NETCATTY_WEB_REQUIRE_ENCRYPTION=1` to refuse to
+start instead.
+
 ## Configuration
 
 | Variable | Default | Meaning |

@@ -4,7 +4,24 @@ const { applyElectronLaunchEnv } = require("./launchEnv.cjs");
 
 const env = applyElectronLaunchEnv(process.env);
 
-const child = spawn(electronPath, ["."], { stdio: "inherit", env });
+const args = ["."];
+// Chromium checks the SUID sandbox helper before the app script runs, so the
+// switch has to be on the command line. app.commandLine is too late in
+// containers where chrome-sandbox is not owned by root.
+if (process.env.NETCATTY_NO_SANDBOX === "1") {
+  args.push("--no-sandbox");
+  // A container has no usable GPU and often a small /dev/shm. Disabling the
+  // GPU and running the GPU service in-process keeps Chromium alive in
+  // environments where a separate GPU process cannot launch (containers,
+  // emulated builds); a disk-backed shared memory file avoids /dev/shm limits.
+  args.push(
+    "--disable-gpu",
+    "--in-process-gpu",
+    "--disable-dev-shm-usage",
+  );
+}
+
+const child = spawn(electronPath, args, { stdio: "inherit", env });
 child.on("exit", (code) => process.exit(code ?? 0));
 
 // Forward SIGINT/SIGTERM to the Electron child process so Ctrl+C works

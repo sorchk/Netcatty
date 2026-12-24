@@ -1,0 +1,46 @@
+# Example docker-compose stack for the Netcatty web service.
+#
+#   printf 'NETCATTY_WEB_TOKEN=%s\n' "$(openssl rand -base64 32)" > .env
+#   docker compose up -d --build
+#
+# `build:` builds the image for this host's platform. Multi-arch images are
+# built by scripts/build-docker.sh: with `--push` the single tag below is a
+# multi-arch manifest; without `--push` the local tags are
+# netcatty-web:latest-amd64 / netcatty-web:latest-arm64, so point `image:` at
+# the one matching this host.
+services:
+  netcatty:
+    image: netcatty-web:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: netcatty-web
+    restart: unless-stopped
+    # Bind to loopback and publish through a TLS reverse proxy. Use
+    # "8787:8787" only when the port is protected by other means.
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      NETCATTY_WEB_TOKEN: ${NETCATTY_WEB_TOKEN:?set NETCATTY_WEB_TOKEN in .env}
+      # Instead of a token value, mount a file and use:
+      # NETCATTY_WEB_TOKEN_FILE: /run/secrets/netcatty-web-token
+      # Refuse to start when the container cannot encrypt vault secrets:
+      # NETCATTY_WEB_REQUIRE_ENCRYPTION: "1"
+      # Log timestamps only; the service itself stores UTC.
+      TZ: ${TZ:-UTC}
+    volumes:
+      # Electron profile and safeStorage state; survives container recreation.
+      - netcatty-config:/home/netcatty/.config
+      # secrets:
+      #   - netcatty-web-token
+    # Chromium shared memory; the 64 MiB default is often too small.
+    shm_size: "256mb"
+    stop_grace_period: 15s
+    # The image already defines a healthcheck against /login.
+
+volumes:
+  netcatty-config:
+
+# secrets:
+#   netcatty-web-token:
+#     file: ./web-token
