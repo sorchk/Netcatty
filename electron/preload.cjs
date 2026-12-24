@@ -1010,6 +1010,12 @@ function getAllowedRendererOrigins() {
       // ignore invalid dev URL
     }
   }
+  if (process.env.NETCATTY_WEB === "1") {
+    try {
+      const origin = window.location.origin;
+      if (/^https?:/.test(origin)) origins.add(origin);
+    } catch {}
+  }
   return origins;
 }
 

@@ -205,6 +205,7 @@ export default defineConfig(() => {
             /domain\/(?:sshPublicKey|singleChannelSshBanner|terminalPromptSecurity|totpPrompt|terminalLogSanitizer|terminalWidthData)\.shared\.cjs$/,
             /domain\/systemManager\/containerRuntime\.shared\.cjs$/,
             /domain\/plugin(?:RuntimePolicy|PermissionDescriptions|ThemePack|RemoteTreePolicy|ViewStylePolicy|GitHubRepository)\.cjs$/,
+            /electron\/web\/protocol\.cjs$/,
           ],
         },
         chunkSizeWarningLimit: 3000,
@@ -212,6 +213,10 @@ export default defineConfig(() => {
         sourcemap: false, // Disable source maps to avoid missing map file warnings
         // Optimize chunk splitting for faster initial load
         rollupOptions: {
+          input: {
+            main: path.resolve(__dirname, "index.html"),
+            web: path.resolve(__dirname, "web.html"),
+          },
           output: {
             // Vendor chunks - rarely change, can be cached aggressively.
             // Function form on purpose: the object form also moves every

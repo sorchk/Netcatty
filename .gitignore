@@ -42,6 +42,7 @@
 !tsconfig.json
 !types.ts
 !vite.config.ts
+!web.html
 
 # --- Layer 2: allowlist root directories ---
 # Un-ignore the directory entry, then everything under it. Git does not
@@ -112,6 +113,7 @@ coverage
 .vite
 *.asar
 web/generated
+public/web-preload.js
 
 # Root / packaging outputs (also blocked by Layer 1; kept for nested paths)
 /build/*
