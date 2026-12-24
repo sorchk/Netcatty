@@ -4,6 +4,7 @@ import {
   normalizeAppLockSettings,
   type AppLockSettings,
 } from '../../domain/appLock';
+import { isWebMode } from '../../domain/webMode';
 import { netcattyBridge } from '../../infrastructure/services/netcattyBridge';
 import {
   normalizeRuntimeAppLockState,
@@ -133,6 +134,34 @@ export function createOptimisticUnlockedRuntimeState(
 
 
 export const APP_LOCK_ACTIVITY_REPORT_INTERVAL_MS = 1000;
+export function resolveEffectiveAppLockRuntimeState(
+  normalizedRuntimeState: RuntimeAppLockState,
+  normalizedSettings: AppLockSettings,
+  webMode: boolean,
+): RuntimeAppLockState {
+  // App Lock is a desktop-only guard. In web mode the access token is the
+  // authentication boundary and the app-lock IPC channels are blocked, so
+  // report the gate as initialized and unlocked instead of waiting forever
+  // for a runtime state the server will never provide.
+  if (webMode) {
+    return {
+      ...normalizedRuntimeState,
+      initialized: true,
+      locked: false,
+      reason: null,
+    };
+  }
+  if (normalizedRuntimeState.initialized) return normalizedRuntimeState;
+  if (shouldLockOnStartup(normalizedSettings)) {
+    return {
+      ...normalizedRuntimeState,
+      locked: true,
+      reason: 'startup' as const,
+    };
+  }
+  return normalizedRuntimeState;
+}
+
 export function useAppLockState(settings: AppLockSettings) {
   const normalizedSettings = useMemo(() => normalizeAppLockSettings(settings), [settings]);
   const systemUnlockRefreshKey = `${normalizedSettings.enabled}:${normalizedSettings.systemUnlockEnabled}:${Boolean(normalizedSettings.passwordVerifier)}`;
@@ -145,17 +174,10 @@ export function useAppLockState(settings: AppLockSettings) {
     () => normalizeRuntimeAppLockState(runtimeState),
     [runtimeState],
   );
-  const effectiveRuntimeState = useMemo(() => {
-    if (normalizedRuntimeState.initialized) return normalizedRuntimeState;
-    if (shouldLockOnStartup(normalizedSettings)) {
-      return {
-        ...normalizedRuntimeState,
-        locked: true,
-        reason: 'startup' as const,
-      };
-    }
-    return normalizedRuntimeState;
-  }, [normalizedRuntimeState, normalizedSettings]);
+  const effectiveRuntimeState = useMemo(
+    () => resolveEffectiveAppLockRuntimeState(normalizedRuntimeState, normalizedSettings, isWebMode()),
+    [normalizedRuntimeState, normalizedSettings],
+  );
 
   const lockNow = useCallback((reason: AppLockReason = 'manual') => {
     if (!shouldLockOnStartup(normalizedSettings) || !reason) return;

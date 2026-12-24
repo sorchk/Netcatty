@@ -1159,7 +1159,9 @@ const SettingsSystemTab: React.FC<SettingsSystemTabProps> = ({
 
               <div className="space-y-2">
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" size="sm" onClick={chooseTempDir} disabled={tempDirBusy}>{t("settings.system.tempDirChoose")}</Button>
+                  {!isWebMode() && (
+                    <Button variant="outline" size="sm" onClick={chooseTempDir} disabled={tempDirBusy}>{t("settings.system.tempDirChoose")}</Button>
+                  )}
                   {tempDirInfo?.isCustom && <Button variant="outline" size="sm" onClick={resetTempDir} disabled={tempDirBusy}>{t("settings.system.tempDirReset")}</Button>}
                 </div>
                 <div className="flex gap-2">
@@ -1535,6 +1537,7 @@ const SettingsSystemTab: React.FC<SettingsSystemTabProps> = ({
               onConfirm={() => void handleConfirmClearAllRecordings()}
             />
 
+          {!isWebMode() && (<>
           <SectionHeader title={t('settings.sshDeepLink.title')} />
             <SettingCard>
               <SettingRow
@@ -1649,6 +1652,8 @@ const SettingsSystemTab: React.FC<SettingsSystemTabProps> = ({
               </SettingsAnchor>
             </SettingCard>
 
+          </>)}
+
           {explorerContextMenuSupported ? (
             <>
               <SectionHeader title={t('settings.explorerContextMenu.title')} />
@@ -1734,6 +1739,7 @@ const SettingsSystemTab: React.FC<SettingsSystemTabProps> = ({
               {t("settings.sshDebugLogs.hint")}
             </SettingHint>
 
+          {!isWebMode() && (<>
           <SectionHeader title={t("settings.globalHotkey.title")} />
             <SettingCard className="space-y-4 py-4">
               {/* Enable/Disable Global Hotkey */}
@@ -1827,6 +1833,7 @@ const SettingsSystemTab: React.FC<SettingsSystemTabProps> = ({
             <SettingHint>
               {t("settings.globalHotkey.hint")}
             </SettingHint>
+          </>)}
     </SettingsTabContent>
   );
 };

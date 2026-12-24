@@ -4,6 +4,7 @@ import AppLogo from "./AppLogo";
 import AppWordmark from "./AppWordmark";
 import { Button } from "./ui/button";
 import { cn } from "../lib/utils";
+import { isWebMode } from "../domain/webMode";
 import { useApplicationBackend } from "../application/state/useApplicationBackend";
 import type { UpdateState, UseUpdateCheckResult } from "../application/state/useUpdateCheck";
 import { useI18n } from "../application/i18n/I18nProvider";
@@ -204,6 +205,7 @@ export default function SettingsApplicationTab({ updateState, checkNow, openRele
             </div>
           </div>
 
+          {!isWebMode() && (
           <SettingsAnchor anchorId="application-check-updates" className="mt-6">
             <Button
               variant="secondary"
@@ -224,6 +226,7 @@ export default function SettingsApplicationTab({ updateState, checkNow, openRele
               }
             </Button>
           </SettingsAnchor>
+          )}
         </div>
 
         <div className="flex-1">

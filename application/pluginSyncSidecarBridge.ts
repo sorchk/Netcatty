@@ -8,6 +8,7 @@
 import type { PluginSyncSidecarBundle } from '../domain/pluginSyncSidecar';
 import { SYNC_STORAGE_KEYS } from '../domain/sync';
 import { localStorageAdapter } from '../infrastructure/persistence/localStorageAdapter';
+import { isWebMode } from '../domain/webMode';
 
 /** Ordinary upload fallback when collect cannot reach the host. */
 const LAST_KNOWN_SIDECARS_KEY = SYNC_STORAGE_KEYS.PLUGIN_SIDECARS_LAST_KNOWN;
@@ -48,6 +49,10 @@ type ElectronSidecarApi = {
 
 function getSidecarApi(): ElectronSidecarApi | null {
   if (typeof window === 'undefined') return null;
+  // The plugin host is not started in web mode, so every plugin sidecar
+  // channel is unavailable. Treat it as a missing bridge instead of calling
+  // handlers the server never registered.
+  if (isWebMode()) return null;
   // Preload exposes the production bridge as window.netcatty only.
   const bridge = (window as Window & {
     netcatty?: ElectronSidecarApi;

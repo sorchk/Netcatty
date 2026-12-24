@@ -7,11 +7,13 @@ import {
   getIdleLockDelayMs,
   normalizeAppLockSystemUnlockStatus,
   normalizeAppLockSystemUnlockResult,
+  resolveEffectiveAppLockRuntimeState,
   resolveUnlockAttempt,
   shouldLockAfterIdle,
   shouldLockOnStartup,
 } from "./useAppLockState.ts";
 import { selectPreferredRuntimeAppLockState } from "./useAppLockRuntime.ts";
+import type { RuntimeAppLockState } from "./useAppLockRuntime.ts";
 
 const verifier: AppLockPasswordVerifier = {
   version: 1,
@@ -179,4 +181,32 @@ test("resolveUnlockAttempt validates empty, incorrect, and correct passwords", a
   } finally {
     globalThis.window = originalWindow;
   }
+});
+
+test("resolveEffectiveAppLockRuntimeState never blocks the gate in web mode", () => {
+  const runtimeState: RuntimeAppLockState = {
+    initialized: false,
+    locked: true,
+    reason: "manual",
+    version: 0,
+    lastLockedAt: null,
+    lastUnlockedAt: null,
+    lastActivityAt: null,
+  };
+  const settings: AppLockSettings = {
+    enabled: true,
+    timeoutMinutes: 15,
+    systemUnlockEnabled: false,
+    systemUnlockAutoPromptEnabled: false,
+    passwordVerifier: verifier,
+  };
+
+  const web = resolveEffectiveAppLockRuntimeState(runtimeState, settings, true);
+  assert.equal(web.initialized, true);
+  assert.equal(web.locked, false);
+  assert.equal(web.reason, null);
+
+  const desktop = resolveEffectiveAppLockRuntimeState(runtimeState, settings, false);
+  assert.equal(desktop.initialized, false);
+  assert.equal(desktop.locked, true);
 });
