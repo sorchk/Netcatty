@@ -35,7 +35,8 @@ npm run build:web
 production bundle into `dist/` (including `dist/web.html`). `dist/` is the
 default `NETCATTY_WEB_STATIC_DIR`.
 
-The desktop build (`npm run build`) is unchanged.
+The desktop build (`npm run build`) also builds the web preload as part of its
+`prebuild` step, but the desktop output is unchanged.
 
 ## Run
 
@@ -56,7 +57,7 @@ On startup the server prints the URL it is listening on:
 [Web] Netcatty web UI: http://127.0.0.1:8787
 ```
 
-If neither `NETCATTY_WEB_TOKEN` nor `NETCATTY_WEB_TOKEN_FILE` is set, a random
+If neither `NETCATTY_WEB_TOKEN` (non-empty) nor `NETCATTY_WEB_TOKEN_FILE` is set, a random
 token (24 random bytes, base64url) is generated and printed once:
 
 ```
@@ -104,9 +105,8 @@ unprivileged user with the sandbox enabled.
   SHA-256 and a constant-time comparison. A wrong token returns `401`. A
   correct token creates a random 256-bit session and redirects to `/` with the
   `netcatty_web_session` cookie: `HttpOnly; SameSite=Lax; Path=/`, valid for 12
-  hours on the server. The cookie also gets `Secure` when the request arrived
-  over HTTPS directly or the reverse proxy sent
-  `X-Forwarded-Proto: https`.
+  hours on the server. The cookie also gets `Secure` when the reverse proxy sends
+  `X-Forwarded-Proto: https`; the server itself listens on plain HTTP.
 - Failed logins are rate limited per source IP: 10 failures within 5 minutes
   block further login attempts with `403` until the window passes. A successful
   login clears the counter. Behind a reverse proxy every request comes from the
@@ -117,7 +117,8 @@ unprivileged user with the sandbox enabled.
   `https://<Host>`; a mismatch returns `403`. The reverse proxy must preserve
   the browser's `Host` header and set `X-Forwarded-Proto`.
 - The server pings every WebSocket client every 30 seconds and terminates a
-  connection that does not answer with a pong.
+  connection that does not answer with a pong. A dead connection is detected
+  on the next ping tick, so it is dropped within about 30-60 seconds.
 
 ## Session lifecycle
 
@@ -245,7 +246,8 @@ Web mode reuses the desktop application and degrades desktop-only features:
   started in web mode.
 - No detached windows or pop-out terminal windows. Settings open as a route in
   the same tab.
-- No FIDO hardware security keys. Use passwords or SSH keys.
+- FIDO hardware security keys are not supported in web mode. Use passwords or
+  SSH keys.
 - Desktop-only settings sections (app lock, file associations, updates,
   auto-launch, tray) are hidden.
 - SFTP downloads have no save dialog: files and directories are downloaded into
@@ -267,15 +269,15 @@ Web mode reuses the desktop application and degrades desktop-only features:
 - The access token is submitted in the `POST /login` body, not in a URL. Set it
   through the environment or a mode-600 token file; avoid committing it.
 - Session cookies are `HttpOnly` and `SameSite=Lax`, and become `Secure` when
-  the request is HTTPS (directly or via `X-Forwarded-Proto: https`). Set
-  `X-Forwarded-Proto` in your proxy so this takes effect.
-- WebSocket upgrades require a session cookie and an `Origin` matching the
-  request `Host`.
+  the reverse proxy sends `X-Forwarded-Proto: https`. Set it in your proxy so
+  this takes effect.
+- WebSocket upgrades require a session cookie; when the browser sends an
+  `Origin` header it must match the request `Host`.
 - Static files are resolved inside `NETCATTY_WEB_STATIC_DIR`; `..`, null bytes
   and encoded traversal attempts are rejected, and static routes require a
   session.
-- WebSocket frames are capped at 64 MiB, login bodies at 16 KiB, and dead
-  connections are dropped by the 30-second heartbeat.
+- Inbound WebSocket frames (client to server) are capped at 64 MiB, login
+  bodies at 16 KiB, and dead connections are dropped by the 30-second heartbeat.
 - Sessions and login failure counters live in memory. A restart signs everyone
   out and clears the rate-limit counters. There is no logout endpoint.
 
