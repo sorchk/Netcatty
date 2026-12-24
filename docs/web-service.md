@@ -6,8 +6,8 @@ HTTP and WebSocket. SSH, SFTP, port forwarding and vault operations are executed
 by the server's Electron process, so the browser is only the UI and the
 "local" machine is the server, not the computer running the browser.
 
-Web mode does not open a visible window. Electron still requires a display
-server to start on Linux, so on a machine without one run it under Xvfb (see
+Web mode does not open a visible window. On Linux it starts Chromium on the
+headless Ozone platform, so it runs without an X server or Xvfb (see
 [Run](#run)). Web mode is the desktop application served as a service for a
 single operator; it is not a multi-user server. See
 [Limitations](#limitations).
@@ -18,8 +18,6 @@ single operator; it is not a multi-user server. See
 - A Linux host that can run Electron. The examples below target Linux.
 - A C/C++ build toolchain if `npm install` needs to rebuild native modules
   (`node-pty`).
-- `xvfb` when the host has no display server:
-  `sudo apt-get install -y xvfb`.
 - A TLS-terminating reverse proxy such as nginx or Caddy for any non-loopback
   access. The server itself speaks plain HTTP.
 
@@ -45,11 +43,8 @@ NETCATTY_WEB_TOKEN='choose-a-long-random-token' npm run start:web
 ```
 
 `npm run start:web` sets `NETCATTY_WEB=1` and launches Electron through
-`electron/launch.cjs`. On a host without a display server:
-
-```bash
-NETCATTY_WEB_TOKEN='choose-a-long-random-token' xvfb-run -a npm run start:web
-```
+`electron/launch.cjs`, which adds `--ozone-platform=headless` on Linux so no
+display server is needed.
 
 On startup the server prints the URL it is listening on:
 
@@ -74,12 +69,19 @@ service with Ctrl+C or SIGTERM; the server closes its sockets and exits.
 ## Docker
 
 The `Dockerfile` at the repository root packages the web service. The image
-runs the Electron main process under Xvfb as the unprivileged `netcatty` user
+runs the Electron main process in web mode as the unprivileged `netcatty` user
 (uid 10001), sets `NETCATTY_WEB=1`, `NETCATTY_WEB_HOST=0.0.0.0`,
 `NETCATTY_WEB_PORT=8787` and `NETCATTY_WEB_STATIC_DIR=/app/dist`, and disables
 the Chromium sandbox with `NETCATTY_NO_SANDBOX=1` (the container boundary is
 the isolation; it also disables the GPU and runs it in-process, and uses a
-disk-backed `/dev/shm`). Override any of them with `-e`.
+disk-backed `/dev/shm`). Electron starts on the headless Ozone platform, so the
+image needs no X server or Xvfb. Runtime dependencies are pruned to Linux
+glibc: optional packages and prebuilt binaries for Windows, macOS, other CPUs
+and musl are removed by `scripts/prune-runtime-platform.cjs` during the build.
+The same step (`--web`) removes the external coding-agent SDKs/CLIs (Claude
+Code, Codex, Copilot, Cursor, CodeBuddy, OpenCode) and the Fig completion
+specs. The built-in Catty AI is bundled into the renderer and stays available.
+Override any environment variable with `-e`.
 
 Build linux/amd64 and linux/arm64 images with the helper script:
 
@@ -243,8 +245,7 @@ Environment=NETCATTY_WEB=1
 Environment=NETCATTY_WEB_HOST=127.0.0.1
 Environment=NETCATTY_WEB_PORT=8787
 Environment=NETCATTY_WEB_TOKEN_FILE=/etc/netcatty/web-token
-# On a host without a display server, prefix the command with xvfb-run:
-ExecStart=/usr/bin/xvfb-run -a /opt/netcatty/node_modules/electron/dist/electron /opt/netcatty
+ExecStart=/opt/netcatty/node_modules/electron/dist/electron /opt/netcatty --ozone-platform=headless
 Restart=on-failure
 RestartSec=5
 
@@ -261,12 +262,9 @@ sudo chmod 600 /etc/netcatty/web-token
 sudo chown netcatty:netcatty /etc/netcatty/web-token
 ```
 
-On a host where an X display (or a separately managed Xvfb) is available, drop
-the `xvfb-run -a` prefix:
-
-```ini
-ExecStart=/opt/netcatty/node_modules/electron/dist/electron /opt/netcatty
-```
+`--ozone-platform=headless` is what lets Electron start without an X server.
+On a host with a display the switch can be omitted, though web mode never shows
+a window anyway.
 
 The Electron binary ships in `node_modules/electron/dist/electron` after
 `npm install`. Make sure the service user can write its Electron user-data
@@ -320,7 +318,10 @@ Web mode reuses the desktop application and degrades desktop-only features:
 
 ## Troubleshooting
 
-- `Missing X server or $DISPLAY`: run under `xvfb-run -a` (install `xvfb`).
+- `Missing X server or $DISPLAY`: web mode was not started through
+  `electron/launch.cjs` (or launched without `--ozone-platform=headless` on
+  Linux). Use `npm run start:web`, the Docker image, or add the switch to a
+  direct Electron launch.
 - `[Web] safeStorage unavailable; vault secrets will use basic_text`: install a
   Secret Service such as gnome-keyring/libsecret, or set
   `NETCATTY_WEB_REQUIRE_ENCRYPTION=1` to refuse to start instead.

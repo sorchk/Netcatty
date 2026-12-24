@@ -62,8 +62,6 @@
 !build/**
 !components/
 !components/**
-!docker/
-!docker/**
 !docs/
 !docs/**
 !domain/

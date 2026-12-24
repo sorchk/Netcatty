@@ -52,6 +52,12 @@ RUN cp -a node_modules/electron /tmp/electron-pkg \
   && npm prune --omit=dev --no-audit --no-fund \
   && cp -a /tmp/electron-pkg node_modules/electron
 
+# The image only runs on Linux glibc, so drop optional packages and prebuilt
+# binaries for Windows/macOS, other CPUs and musl (the Debian base is glibc).
+# The web image also drops the external coding-agent SDKs/CLIs and Fig
+# completion specs; the built-in Catty AI is bundled into the renderer.
+RUN node scripts/prune-runtime-platform.cjs --web
+
 # ---------------------------------------------------------------------------
 # Runtime
 # ---------------------------------------------------------------------------
@@ -59,11 +65,11 @@ FROM node:${NODE_VERSION}-bookworm-slim AS runtime
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Electron/Chromium runtime libraries plus Xvfb: web mode opens no visible
-# window, but Electron still needs a display server to start on Linux.
+# Electron/Chromium shared libraries. Web mode starts Chromium on the headless
+# Ozone platform, so no X server (or Xvfb) is required in the image.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
-       ca-certificates xvfb \
+       ca-certificates \
        libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils \
        libatspi2.0-0 libuuid1 libsecret-1-0 libgbm1 libasound2 \
        libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 \
@@ -92,9 +98,7 @@ ENV HOME=/home/netcatty \
 # Chromium's setuid sandbox helper is not usable inside the image, and the
 # container boundary already isolates the process. Override with
 # NETCATTY_NO_SANDBOX=0 only if you provide a working sandbox.
-COPY docker/entrypoint.sh /usr/local/bin/netcatty-entrypoint
-RUN chmod 0755 /usr/local/bin/netcatty-entrypoint \
-  && mkdir -p /tmp/xdg-runtime \
+RUN mkdir -p /tmp/xdg-runtime \
   && chown netcatty:netcatty /tmp/xdg-runtime
 
 USER netcatty
@@ -106,7 +110,6 @@ VOLUME ["/home/netcatty/.config"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=5 \
   CMD node -e "const p=process.env.NETCATTY_WEB_PORT||8787;fetch('http://127.0.0.1:'+p+'/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-# The entrypoint starts Xvfb (Electron needs a display) and forwards SIGTERM.
-# Sessions live in memory, so `docker stop` signs everyone out.
-ENTRYPOINT ["netcatty-entrypoint"]
+# launch.cjs forwards SIGTERM to Electron. Sessions live in memory, so
+# `docker stop` signs everyone out.
 CMD ["node", "electron/launch.cjs"]
