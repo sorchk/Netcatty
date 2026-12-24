@@ -146,6 +146,7 @@ Watch Catty Agent orchestrate a Docker Swarm cluster across two servers in one c
 - [Getting Started](#getting-started)
   - [Open a local terminal from the command line](#open-a-local-terminal-from-the-command-line)
 - [Build & Package](#build--package)
+- [Web Service Mode](#web-service-mode)
 - [Tech Stack](#tech-stack)
 - [Community](#community)
 - [Contributing](#contributing)
@@ -393,6 +394,18 @@ npm run pack:mac     # macOS (DMG + ZIP)
 npm run pack:win     # Windows (NSIS installer)
 npm run pack:linux   # Linux (AppImage + DEB + RPM)
 ```
+
+---
+
+<a name="web-service-mode"></a>
+# Web Service Mode
+
+Netcatty can run as a headless web service: the Electron main process runs on a
+Linux host and browsers connect to the existing UI over HTTP and WebSocket. SSH,
+SFTP, port forwarding and vault operations run on the server, and access is
+protected by a token login plus a TLS reverse proxy. See
+[docs/web-service.md](docs/web-service.md) for build steps, configuration,
+reverse proxy and systemd examples, limitations and security notes.
 
 ---
 

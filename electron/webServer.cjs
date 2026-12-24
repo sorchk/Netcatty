@@ -113,6 +113,13 @@ function clientIp(req) {
   return (req.socket && req.socket.remoteAddress) || "unknown";
 }
 
+function isSecureRequest(req) {
+  if (req.socket && req.socket.encrypted) return true;
+  const forwarded = req.headers && req.headers["x-forwarded-proto"];
+  const value = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  return String(value || "").split(",")[0].trim().toLowerCase() === "https";
+}
+
 function decodeArgs(encoded) {
   if (encoded === undefined) return [];
   const decoded = decodeValue(encoded);
@@ -401,7 +408,7 @@ function createWebServer({
     const sid = auth.createSession();
     res.writeHead(302, {
       Location: "/",
-      "Set-Cookie": auth.cookieHeader(sid),
+      "Set-Cookie": auth.cookieHeader(sid, { secure: isSecureRequest(req) }),
       "Cache-Control": "no-store",
       "Content-Length": "0",
     });

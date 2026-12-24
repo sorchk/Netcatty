@@ -168,10 +168,10 @@ async function setup(t, overrides = {}) {
   };
 }
 
-async function login(baseUrl, token = TOKEN) {
+async function login(baseUrl, token = TOKEN, headers = {}) {
   const response = await fetch(`${baseUrl}/login`, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    headers: { "Content-Type": "application/x-www-form-urlencoded", ...headers },
     body: new URLSearchParams({ token }).toString(),
     redirect: "manual",
   });
@@ -292,6 +292,20 @@ test("POST /login creates a session cookie and redirects to /", async (t) => {
   assert.match(
     setCookie,
     /^netcatty_web_session=[0-9a-f]{64}; HttpOnly; SameSite=Lax; Path=\/$/,
+  );
+});
+
+test("POST /login marks the session cookie Secure behind an HTTPS proxy", async (t) => {
+  const { base } = await setup(t);
+
+  const { response, setCookie } = await login(base, TOKEN, {
+    "X-Forwarded-Proto": "https",
+  });
+
+  assert.equal(response.status, 302);
+  assert.match(
+    setCookie,
+    /^netcatty_web_session=[0-9a-f]{64}; HttpOnly; SameSite=Lax; Path=\/; Secure$/,
   );
 });
 

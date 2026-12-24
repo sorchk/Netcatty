@@ -67,12 +67,16 @@ function createAuth({ token, ttlMs = DEFAULT_TTL_MS, now = Date.now } = {}) {
     sessions.delete(sid);
   }
 
-  function cookieHeader(sid) {
-    return `${COOKIE_NAME}=${sid}; HttpOnly; SameSite=Lax; Path=/`;
+  function cookieHeader(sid, { secure = false } = {}) {
+    const attributes = ["HttpOnly", "SameSite=Lax", "Path=/"];
+    if (secure) attributes.push("Secure");
+    return `${COOKIE_NAME}=${sid}; ${attributes.join("; ")}`;
   }
 
-  function clearCookieHeader() {
-    return `${COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`;
+  function clearCookieHeader({ secure = false } = {}) {
+    const attributes = ["HttpOnly", "SameSite=Lax", "Path=/", "Max-Age=0"];
+    if (secure) attributes.push("Secure");
+    return `${COOKIE_NAME}=; ${attributes.join("; ")}`;
   }
 
   function recordFailure(ip) {

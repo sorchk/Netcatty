@@ -88,6 +88,19 @@ test("builds the session cookie header and a clearing header", () => {
   assert.match(cleared, /Path=\//);
 });
 
+test("cookie headers add Secure only when the request came over HTTPS", () => {
+  const auth = createAuth({ token: "secret" });
+
+  assert.equal(
+    auth.cookieHeader("abc123", { secure: true }),
+    "netcatty_web_session=abc123; HttpOnly; SameSite=Lax; Path=/; Secure",
+  );
+  assert.equal(
+    auth.clearCookieHeader({ secure: true }),
+    "netcatty_web_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0; Secure",
+  );
+});
+
 test("rate limits an IP on the attempt after 10 failures within 5 minutes", () => {
   let current = 10_000;
   const auth = createAuth({ token: "secret", now: () => current });
