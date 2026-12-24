@@ -86,6 +86,19 @@ test("round-trips binary values without a Buffer global", () => {
     const emptyDecoded = decodeValue(emptyEncoded);
     assert.ok(emptyDecoded instanceof Uint8Array);
     assert.equal(emptyDecoded.length, 0);
+
+    const backing = new Uint8Array([9, 8, 7, 6, 5]);
+    const view = backing.subarray(2, 4);
+    assert.deepEqual(encodeValue(view), { __ncBytes: "BwY=" });
+    assert.deepEqual(Array.from(decodeValue(encodeValue(view))), [7, 6]);
+
+    const large = new Uint8Array(0x8000 + 137);
+    for (let i = 0; i < large.length; i += 1) {
+      large[i] = i % 256;
+    }
+    const largeDecoded = decodeValue(encodeValue(large));
+    assert.ok(largeDecoded instanceof Uint8Array);
+    assert.deepEqual(largeDecoded, large);
   } finally {
     globalThis.Buffer = originalBuffer;
   }
