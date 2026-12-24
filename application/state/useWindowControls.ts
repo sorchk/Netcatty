@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { netcattyBridge } from "../../infrastructure/services/netcattyBridge";
+import { isWebMode } from "../../domain/webMode";
 
 export function subscribeWindowFullscreenChanged(
   cb: (isFullscreen: boolean) => void,
@@ -31,26 +32,31 @@ export const useWindowControls = () => {
   }, []);
 
   const minimize = useCallback(async () => {
+    if (isWebMode()) return;
     const bridge = netcattyBridge.get();
     await bridge?.windowMinimize?.();
   }, []);
 
   const maximize = useCallback(async () => {
+    if (isWebMode()) return;
     const bridge = netcattyBridge.get();
     return bridge?.windowMaximize?.();
   }, []);
 
   const close = useCallback(async () => {
+    if (isWebMode()) return;
     const bridge = netcattyBridge.get();
     await bridge?.windowClose?.();
   }, []);
 
   const isMaximized = useCallback(async () => {
+    if (isWebMode()) return false;
     const bridge = netcattyBridge.get();
     return bridge?.windowIsMaximized?.();
   }, []);
 
   const isFullscreen = useCallback(async () => {
+    if (isWebMode()) return false;
     const bridge = netcattyBridge.get();
     return bridge?.windowIsFullscreen?.() ?? false;
   }, []);

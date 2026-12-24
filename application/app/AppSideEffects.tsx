@@ -38,6 +38,7 @@ import {
   shouldUpdateReferenceKeyPassphrase,
 } from '../defaultKeyPassphrases';
 import { isTerminalBootEpochCurrent } from '../../domain/terminalBootEpoch';
+import { isWebMode } from '../../domain/webMode';
 import { useI18n } from '../i18n/I18nProvider';
 import { matchesKeyBinding } from '../../domain/models';
 import { resolveHostDefaultLocalShell } from '../../domain/localShellHost';
@@ -610,6 +611,7 @@ export function AppSideEffects() {
   // (such as macOS rounded window corners on outer split-pane focus borders)
   // stays accurate across fullscreen transitions without per-pane polling.
   useEffect(() => {
+    if (isWebMode()) return undefined;
     const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
     if (isMac) {
       document.documentElement.setAttribute('data-platform', 'darwin');

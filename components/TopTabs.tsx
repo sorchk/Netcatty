@@ -23,6 +23,7 @@ import {
 } from '../application/state/terminalHostTreeStore';
 import type { LogView } from '../application/state/logViewState';
 import { useWindowControls } from '../application/state/useWindowControls';
+import { isWebMode } from '../domain/webMode';
 import { useSettingsChromeStore } from '../application/state/settingsChromeStore';
 import { useI18n } from '../application/i18n/I18nProvider';
 import { Host, TerminalSession, Workspace } from '../types';
@@ -337,7 +338,7 @@ const TopTabsInner: React.FC<TopTabsProps> = ({
   const [hostTreeChromeReady, setHostTreeChromeReady] = useState(false);
   const [hostTreeGutterExiting, setHostTreeGutterExiting] = useState(false);
   const [rootTabsCompact, setRootTabsCompact] = useState(false);
-  const showWindowControls = !isMacClient;
+  const showWindowControls = !isMacClient && !isWebMode();
 
   // Tab reorder drag state
   const [dropIndicator, setDropIndicator] = useState<{ tabId: string; position: 'before' | 'after' } | null>(null);
@@ -347,7 +348,7 @@ const TopTabsInner: React.FC<TopTabsProps> = ({
   const [isWindowFullscreen, setIsWindowFullscreen] = useState(false);
 
   useEffect(() => {
-    if (!isMacClient) return;
+    if (!isMacClient || isWebMode()) return;
     let cancelled = false;
     isFullscreen().then((value) => {
       if (!cancelled) setIsWindowFullscreen(!!value);

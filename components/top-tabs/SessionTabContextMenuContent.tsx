@@ -2,6 +2,7 @@ import React from 'react';
 
 import type { useI18n } from '../../application/i18n/I18nProvider';
 import type { Host, TerminalSession } from '../../types';
+import { isWebMode } from '../../domain/webMode';
 import { BoundMenuShortcut } from '../ui/BoundMenuShortcut';
 import { ContextMenuContent, ContextMenuItem } from '../ui/context-menu';
 
@@ -56,7 +57,7 @@ export function SessionTabContextMenuContent({
           {t('tabs.copyTab')}
         </ContextMenuItem>
       )}
-      {onCopySessionToNewWindow && (
+      {onCopySessionToNewWindow && !isWebMode() && (
         <ContextMenuItem onClick={() => onCopySessionToNewWindow(sessionId)}>
           {t('tabs.copyTabToNewWindow')}
         </ContextMenuItem>
@@ -66,7 +67,7 @@ export function SessionTabContextMenuContent({
           {t('tabs.convertToWorkspace')}
         </ContextMenuItem>
       )}
-      {onMoveSessionToNewWindow && (
+      {onMoveSessionToNewWindow && !isWebMode() && (
         <ContextMenuItem
           disabled={sessionStatus !== 'connected'}
           onClick={() => onMoveSessionToNewWindow(sessionId)}

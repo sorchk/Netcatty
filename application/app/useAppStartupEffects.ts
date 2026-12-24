@@ -12,6 +12,7 @@ import { hasNewSourceFingerprint } from '../state/sftp/transferProgressMetadata'
 import { STORAGE_KEY_SFTP_TRANSFER_CONCURRENCY } from '../../infrastructure/config/storageKeys';
 import type { TransferTask } from '../../domain/models';
 import { isTerminalBootEpochCurrent } from '../../domain/terminalBootEpoch';
+import { isWebMode } from '../../domain/webMode';
 import {
   canApplyDedicatedResumeProgress,
   createDedicatedResumeChildUpdateBatcher,
@@ -298,7 +299,7 @@ export function useAppStartupEffects(ctx: StartupEffectsContext) {
   // and re-serialize every host and rebuild the macOS Dock menu each time.
   const lastTrayHostsRef = useRef<unknown>(null);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || isWebMode()) return;
     const bridge = netcattyBridge.get();
     if (!bridge?.updateTrayMenuData) return;
 

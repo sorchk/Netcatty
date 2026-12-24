@@ -9,6 +9,7 @@ import { getAvailablePaneMagnificationController } from '../../domain/paneMagnif
 import { sanitizeHostIconFields } from '../../domain/hostIcon';
 import { resolveEffectiveTerminalProtocol } from '../../domain/terminalProtocol';
 import { isPluginHostProtocol } from '../../domain/pluginConnection';
+import { isWebMode } from '../../domain/webMode';
 import {
   applyHostDefaultConnectProtocol,
   buildHostForProtocolOverride,
@@ -734,6 +735,7 @@ export async function copyWorkspaceWithCurrentShellImpl(getCtx: AppContextGetter
 }
 
 export async function copySessionToNewWindowWithCurrentShellImpl(getCtx: AppContextGetter, sessionId: string) {
+  if (isWebMode()) return false;
   const { classifyLocalShellType, discoveredShells, netcattyBridge, resolveShellSetting, sessions, terminalSettings, t, toast } = getCtx();
 {
     const sourceSession = sessions.find((session: { id: string }) => session.id === sessionId);
@@ -772,6 +774,7 @@ const inFlightMoveSessions = new Set<string>();
  * closing the popup brings it back via onTerminalPopupAttachClosed.
  */
 export async function moveSessionToNewWindowImpl(getCtx: AppContextGetter, sessionId: string) {
+  if (isWebMode()) return false;
   if (inFlightMoveSessions.has(sessionId)) return false;
   const {
     getActiveTabId,

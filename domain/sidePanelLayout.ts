@@ -14,6 +14,18 @@ export function isPluginSidePanelTool(value: unknown): value is `plugin-view:${s
   return typeof value === 'string' && value.length <= 256 && /^plugin-view:[A-Za-z0-9_.-]+$/.test(value);
 }
 
+/**
+ * Web mode has no AI backend and cannot host desktop plugin views, so those
+ * side-panel tools are removed from the available tool list.
+ */
+export function filterSidePanelToolsForWeb<T extends string>(
+  tools: readonly T[],
+  web: boolean,
+): T[] {
+  if (!web) return [...tools];
+  return tools.filter((tool) => tool !== 'ai' && !isPluginSidePanelTool(tool));
+}
+
 export type SidePanelSplitDirection = 'horizontal' | 'vertical';
 
 export type SidePanelPaneNode = {

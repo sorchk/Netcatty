@@ -10,6 +10,7 @@ import { useActiveChromeTheme } from '../state/useActiveChromeTheme';
 import { useAppearanceChromeStore } from '../state/appearanceChromeStore';
 import { focusEditorInWindow } from '../state/editorWindowClient';
 import { netcattyBridge } from '../../infrastructure/services/netcattyBridge';
+import { isWebMode } from '../../domain/webMode';
 import { resolveActiveChromeTheme } from './activeChromeTheme';
 import type { TerminalAppearanceHostScope, ResolvedAppearance } from '../../domain/terminalAppearanceRuntime';
 import type {
@@ -154,6 +155,7 @@ export function AppActiveTabChrome({
   useEffect(() => {
     // Title is already memoized by activeTabId; skip redundant IPC when the
     // string did not change (e.g. two tabs sharing the same host label).
+    if (isWebMode()) return;
     let cancelled = false;
     const bridge = netcattyBridge.get();
     if (!bridge?.setWindowTitle) return;

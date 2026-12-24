@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from "react";
 import type { Host, SftpFileEntry } from "../../../types";
 import { getExternalEditorLabel } from "../../../domain/externalEditor";
+import { isWebMode } from "../../../domain/webMode";
+import { resolveWebLocalDownloadDirectory } from "../../../domain/webDownloadTarget";
 import {
   getExternalEditorSettingsSnapshot,
   launchRemoteExternalEditor,
@@ -575,7 +577,8 @@ export const useSftpViewFileOps = ({
 
         // For remote SFTP files/directories, use transfer-center downloads
         // (dedicated pool sessions via downloadToLocal).
-        if (!showSaveDialog || !getSftpIdForConnection) {
+        const webMode = isWebMode();
+        if (!getSftpIdForConnection || (!webMode && !showSaveDialog)) {
           toast.error(t("sftp.error.downloadFailed"), "SFTP");
           return;
         }
@@ -598,18 +601,29 @@ export const useSftpViewFileOps = ({
         isDirectory = sourceSnapshot.isDirectory;
 
         if (isDirectory) {
-          if (!selectDirectory) {
-            toast.error(t("sftp.error.downloadFailed"), "SFTP");
-            return;
+          let selectedDirectory: string | null;
+          if (webMode) {
+            selectedDirectory = resolveWebLocalDownloadDirectory(
+              sftpRef.current.leftPane,
+              sftpRef.current.rightPane,
+            );
+            if (!selectedDirectory) {
+              toast.error(t("sftp.error.downloadFailed"), "SFTP");
+              return;
+            }
+          } else {
+            if (!selectDirectory) {
+              toast.error(t("sftp.error.downloadFailed"), "SFTP");
+              return;
+            }
+            selectedDirectory = await selectDirectory(
+              t("sftp.context.download"),
+              undefined,
+              getSftpDownloadDialogDirectoryOptions(),
+            );
+            if (!selectedDirectory) return;
+            rememberSftpDownloadDirectory(selectedDirectory);
           }
-
-          const selectedDirectory = await selectDirectory(
-            t("sftp.context.download"),
-            undefined,
-            getSftpDownloadDialogDirectoryOptions(),
-          );
-          if (!selectedDirectory) return;
-          rememberSftpDownloadDirectory(selectedDirectory);
 
           // The picker may stay open while the remote entry changes again.
           const selectedSnapshot = await resolveDownloadSourceSnapshot(
@@ -622,7 +636,7 @@ export const useSftpViewFileOps = ({
           }
           // The ordinary walker follows selected directory symlinks. A tar stream
           // contains the link itself, which may point outside this selection.
-          const destination = file.type === "symlink" ? selectedDirectory : await tryPackedDownload({
+          const destination = file.type === "symlink" || webMode ? selectedDirectory : await tryPackedDownload({
             names: [file.name], fileName: file.name, remoteDirectory: getParentPath(resolvedFullPath),
             localDirectory: selectedDirectory, sftpId, connectionId: pane.connection.id,
             sourceHostId: pane.connection.hostId, sourceHostLabel: pane.connection.hostLabel, sourceEncoding: pane.filenameEncoding,
@@ -658,13 +672,26 @@ export const useSftpViewFileOps = ({
 
           return;
         }
-        const targetPath = await showSaveDialog(
-          file.name,
-          undefined,
-          getSftpDownloadDialogDirectoryOptions(),
-        );
-        if (!targetPath) return;
-        rememberSftpDownloadDirectory(getParentPath(targetPath));
+        let targetPath: string | null;
+        if (webMode) {
+          const localDirectory = resolveWebLocalDownloadDirectory(
+            sftpRef.current.leftPane,
+            sftpRef.current.rightPane,
+          );
+          if (!localDirectory) {
+            toast.error(t("sftp.error.downloadFailed"), "SFTP");
+            return;
+          }
+          targetPath = joinTransferTargetPath(localDirectory, file.name);
+        } else {
+          targetPath = await showSaveDialog!(
+            file.name,
+            undefined,
+            getSftpDownloadDialogDirectoryOptions(),
+          );
+          if (!targetPath) return;
+          rememberSftpDownloadDirectory(getParentPath(targetPath));
+        }
 
         const selectedSnapshot = await resolveDownloadSourceSnapshot(
           statSftp,
@@ -825,7 +852,8 @@ export const useSftpViewFileOps = ({
         return;
       }
 
-      if (!selectDirectory || !getSftpIdForConnection) {
+      const webMode = isWebMode();
+      if (!getSftpIdForConnection || (!webMode && !selectDirectory)) {
         toast.error(t("sftp.error.downloadFailed"), "SFTP");
         return;
       }
@@ -851,15 +879,27 @@ export const useSftpViewFileOps = ({
         return;
       }
       const parents = paths.map((path) => getParentPath(path));
-      let selectedDirectory = await selectDirectory(
-        t("sftp.context.download"),
-        undefined,
-        getSftpDownloadDialogDirectoryOptions(),
-      );
-      if (!selectedDirectory) return;
-      rememberSftpDownloadDirectory(selectedDirectory);
+      let selectedDirectory: string | null;
+      if (webMode) {
+        selectedDirectory = resolveWebLocalDownloadDirectory(
+          sftpRef.current.leftPane,
+          sftpRef.current.rightPane,
+        );
+        if (!selectedDirectory) {
+          toast.error(t("sftp.error.downloadFailed"), "SFTP");
+          return;
+        }
+      } else {
+        selectedDirectory = await selectDirectory!(
+          t("sftp.context.download"),
+          undefined,
+          getSftpDownloadDialogDirectoryOptions(),
+        );
+        if (!selectedDirectory) return;
+        rememberSftpDownloadDirectory(selectedDirectory);
+      }
 
-      if (parents.every((parent) => parent === parents[0]) && files.every((file) => file.type !== "symlink")) {
+      if (!webMode && parents.every((parent) => parent === parents[0]) && files.every((file) => file.type !== "symlink")) {
         try {
           selectedDirectory = await tryPackedDownload({
             names: files.map((file) => file.name),

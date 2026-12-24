@@ -47,6 +47,7 @@ import {
   MAX_SIDE_PANEL_PANES,
   canSplitSidePanelPaneAtSize,
   collectSidePanelPanes,
+  filterSidePanelToolsForWeb,
   isPluginSidePanelTool,
   getFocusedSidePanelPane,
   getSidePanelNodeMinimumPixels,
@@ -59,6 +60,7 @@ import {
   type SidePanelSplitDirection,
   type SidePanelSplitNode,
 } from '../../domain/sidePanelLayout';
+import { isWebMode } from '../../domain/webMode';
 import { terminalLayerSidePanelStableCtxEqual } from './terminalLayerViewMemo';
 import { PersistentSidePanelPortal, SidePanelMountedContent } from './terminalLayerSidePanelSlots';
 import { usePluginTerminalSidebar } from '../../application/state/usePluginTerminalSidebar';
@@ -847,9 +849,13 @@ function TerminalLayerSidePanelInner({ ctx, pluginSidebar }: { ctx: SidePanelCon
     resetLayout: resetSidePanelTabLayout,
     partition: partitionSidePanelTabs,
   } = useTerminalSidePanelTabOrder(pluginSidebar.pages.map((page) => page.tool));
-  const availableSidePanelTabs = useMemo(() => [
-    ...TERMINAL_SIDE_PANEL_TAB_DEFAULT_ORDER, ...pluginSidebar.pages.map((page) => page.tool),
-  ], [pluginSidebar.pages]);
+  const availableSidePanelTabs = useMemo(
+    () => filterSidePanelToolsForWeb(
+      [...TERMINAL_SIDE_PANEL_TAB_DEFAULT_ORDER, ...pluginSidebar.pages.map((page) => page.tool)],
+      isWebMode(),
+    ),
+    [pluginSidebar.pages],
+  );
   const availableSidePanelTabSet = useMemo(() => new Set<SidePanelTab>(availableSidePanelTabs), [availableSidePanelTabs]);
   const resolvedSidePanelTerminalTheme = useMemo(() => (
     followAppTerminalTheme
@@ -1102,9 +1108,12 @@ function TerminalLayerSidePanelInner({ ctx, pluginSidebar }: { ctx: SidePanelCon
         icon: <PluginContributionIcon pluginId={page.pluginId} icon={page.icon} size={15} />,
         onClick: () => handleSwitchSidePanelTab?.(page.tool) })),
     ];
-    if (!isFocusedRemoteDesktop) return allItems;
+    const visibleItems = isWebMode()
+      ? allItems.filter((item) => item.id !== 'ai' && !isPluginSidePanelTool(item.id))
+      : allItems;
+    if (!isFocusedRemoteDesktop) return visibleItems;
     // Exclude terminal-only side panels on VNC/RDP tabs; keep AI, Notes, and SSH companion SFTP.
-    return allItems.filter((item) => item.id === 'ai' || item.id === 'notes' || (canUseSftpOnRemoteDesktop && item.id === 'sftp'));
+    return visibleItems.filter((item) => item.id === 'ai' || item.id === 'notes' || (canUseSftpOnRemoteDesktop && item.id === 'sftp'));
   }, [
     canUseSftpOnRemoteDesktop,
     handleOpenAI,
