@@ -78,7 +78,6 @@ try {
 } catch {
   electronModule = require("electron");
 }
-const { startWebMode } = require("./web/startWebMode.cjs");
 const isWebMode = process.env.NETCATTY_WEB === "1";
 
 const { app, BrowserWindow, Menu, protocol, shell, clipboard, session, ipcMain } = electronModule || {};
@@ -1334,6 +1333,7 @@ if (!gotLock) {
   });
 
   app.on("second-instance", (_event, argv, workingDirectory, additionalData) => {
+    if (isWebMode) return;
     // Prefer the raw argument list forwarded by the second process (see the
     // requestSingleInstanceLock comment) — the regrouped event argv separates
     // PuTTY-style flags from their values, so fall back only when the second
@@ -1421,6 +1421,7 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     if (isWebMode) {
       try {
+        const { startWebMode } = require("./web/startWebMode.cjs");
         await startWebMode({ electronModule, app, path, fs, preload, effectiveDevServerUrl, isDev, electronDir, appPath, appIconManager, registerBridges, getWindowManager });
       } catch (error) {
         console.error("[Web] Failed to start web mode:", error);

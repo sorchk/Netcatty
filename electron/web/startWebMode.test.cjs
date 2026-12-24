@@ -9,6 +9,7 @@ const { test } = require("node:test");
 const { WebSocket } = require("ws");
 const {
   applyElectronPatches,
+  isBlockedWebChannel,
   resolveToken,
   startWebMode,
 } = require("./startWebMode.cjs");
@@ -125,6 +126,50 @@ test("applyElectronPatches redirects virtual webContents and broadcasts", () => 
   assert.deepEqual(server.broadcastCalls, [
     { channel: "netcatty:event", args: [{ ok: true }, 2] },
   ]);
+});
+
+test("isBlockedWebChannel blocks desktop-only IPC channels", () => {
+  const blocked = [
+    "netcatty:window:close",
+    "netcatty:window:minimize",
+    "netcatty:window:maximize",
+    "netcatty:window:focus",
+    "netcatty:window:setTitle",
+    "netcatty:window:isMaximized",
+    "netcatty:window:anything-else",
+    "netcatty:update:check",
+    "netcatty:appLock:status",
+    "netcatty:tray:set",
+    "netcatty:trayPanel:show",
+    "netcatty:external-editor:open",
+    "netcatty:dialog:open",
+    "netcatty:selectDirectory",
+    "netcatty:selectFile",
+    "netcatty:selectApplication",
+    "netcatty:showSaveDialog",
+  ];
+  for (const channel of blocked) {
+    assert.equal(isBlockedWebChannel(channel), true, `${channel} should be blocked`);
+  }
+
+  const allowed = [
+    "netcatty:system:tmux:list",
+    "netcatty:system:docker:list",
+    "netcatty:terminal:write",
+    "netcatty:ssh:connect",
+    "netcatty:window",
+    "netcatty:updates:check",
+    "netcatty:appLocked:status",
+    "netcatty:trayPanelStatus",
+    "netcatty:external-editor",
+    "netcatty:dialogs",
+    "netcatty:selectDirectory:extra",
+    "netcatty:showSaveDialogExtra",
+  ];
+  for (const channel of allowed) {
+    assert.equal(isBlockedWebChannel(channel), false, `${channel} should be allowed`);
+  }
+  assert.equal(isBlockedWebChannel(undefined), false);
 });
 
 test("startWebMode creates a headless host window and serves clients", async () => {
@@ -248,6 +293,25 @@ test("startWebMode creates a headless host window and serves clients", async () 
     assert.ok(virtual, "virtual webContents should be registered");
     assert.equal(electronModule.BrowserWindow.fromWebContents(virtual), hostWindow);
     assert.equal(electronModule.webContents.fromId(virtual.id), virtual);
+
+    const blockedReply = new Promise((resolve) => {
+      const listener = (raw) => {
+        const message = JSON.parse(raw.toString());
+        if (message.type === "rpc-reply" && message.id === 99) {
+          socket.off("message", listener);
+          resolve(message);
+        }
+      };
+      socket.on("message", listener);
+    });
+    socket.send(JSON.stringify({
+      type: "rpc",
+      id: 99,
+      channel: "netcatty:window:close",
+    }));
+    const blocked = await blockedReply;
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.error.message, "Not available in web mode: netcatty:window:close");
 
     const eventMessage = once(socket, "message");
     hostWindow.webContents.send("netcatty:test:event", { value: 1 });

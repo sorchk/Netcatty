@@ -5,6 +5,47 @@ const nodeFs = require("node:fs");
 const { installIpcRegistry } = require("./ipcRegistry.cjs");
 const { createWebServer } = require("../webServer.cjs");
 
+const BLOCKED_WEB_CHANNEL_PREFIXES = [
+  "netcatty:window:",
+  "netcatty:update:",
+  "netcatty:appLock:",
+  "netcatty:tray:",
+  "netcatty:trayPanel:",
+  "netcatty:external-editor:",
+  "netcatty:dialog:",
+];
+
+const BLOCKED_WEB_CHANNELS = new Set([
+  "netcatty:selectDirectory",
+  "netcatty:selectFile",
+  "netcatty:selectApplication",
+  "netcatty:showSaveDialog",
+]);
+
+function isBlockedWebChannel(channel) {
+  if (typeof channel !== "string") return false;
+  if (BLOCKED_WEB_CHANNELS.has(channel)) return true;
+  return BLOCKED_WEB_CHANNEL_PREFIXES.some((prefix) => channel.startsWith(prefix));
+}
+
+function wrapWebRegistry(registry) {
+  return {
+    ...registry,
+    dispatchInvoke(channel, event, args) {
+      if (isBlockedWebChannel(channel)) {
+        throw new Error(`Not available in web mode: ${channel}`);
+      }
+      return registry.dispatchInvoke(channel, event, args);
+    },
+    dispatchSend(channel, event, args) {
+      if (isBlockedWebChannel(channel)) {
+        throw new Error(`Not available in web mode: ${channel}`);
+      }
+      return registry.dispatchSend(channel, event, args);
+    },
+  };
+}
+
 function resolveToken({
   env = process.env,
   readFileSync = nodeFs.readFileSync,
@@ -103,7 +144,7 @@ async function startWebMode({
     port: Number(process.env.NETCATTY_WEB_PORT || 8787),
     staticDir: process.env.NETCATTY_WEB_STATIC_DIR || path.join(electronDir, "..", "dist"),
     token: resolveToken({ readFileSync: fs?.readFileSync ? fs.readFileSync.bind(fs) : nodeFs.readFileSync }),
-    registry,
+    registry: wrapWebRegistry(registry),
     onClientCreated: (virtualWebContents) => {
       virtualClients.add(virtualWebContents);
       if (virtualWebContents && virtualWebContents.id !== undefined) {
@@ -149,4 +190,4 @@ async function startWebMode({
   return { server, hostWindow };
 }
 
-module.exports = { startWebMode, resolveToken, applyElectronPatches };
+module.exports = { startWebMode, resolveToken, applyElectronPatches, isBlockedWebChannel };
