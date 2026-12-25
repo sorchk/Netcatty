@@ -32,6 +32,7 @@ class VirtualWebContents extends EventEmitter {
     this._ports = new Map();
     this._portCounter = 0;
     this._destroyed = false;
+    this.__netcattyWebClient = true;
   }
 
   send(channel, ...args) {
@@ -97,6 +98,10 @@ class VirtualWebContents extends EventEmitter {
   }
 
   get senderFrame() {
+    return this._senderFrame;
+  }
+
+  get mainFrame() {
     return this._senderFrame;
   }
 }

@@ -11,6 +11,7 @@ const INTERACTIVE_COMMAND_FEATURE = require("./generated/plugin-contract.schema.
 
 const { assertBrowserOnlyPlugin } = require("../../domain/pluginRuntimePolicy.cjs");
 const { isPluginDevelopmentEnabled, PLUGIN_API_VERSION } = require("./constants.cjs");
+const { resolveRuntimeAppVersion } = require("../appVersion.cjs");
 const { PluginDatabase } = require("./database.cjs");
 const { PluginCompanionSupervisor } = require("./companionSupervisor.cjs");
 const { PluginCredentialBroker, assertLeaseParams } = require("./credentialBroker.cjs");
@@ -124,6 +125,7 @@ function createPluginHostService(options) {
     .filter((feature) => feature !== DIRECTORY_ENUMERATION_FEATURE);
   if (!supportedFeatures.includes("views.host-drawn")) supportedFeatures.push("views.host-drawn");
   if (typeof options.openPluginDirectoryHandle === "function") supportedFeatures.push(DIRECTORY_ENUMERATION_FEATURE);
+  const netcattyVersion = resolveRuntimeAppVersion(options.app, options.env ?? process.env);
   const database = new PluginDatabase(paths.database);
   let interactionService;
   let hostVaultService;
@@ -147,7 +149,7 @@ function createPluginHostService(options) {
       allowAdvancedPlugins,
       paths,
       database,
-      netcattyVersion: options.app.getVersion(),
+      netcattyVersion,
       apiVersion: PLUGIN_API_VERSION,
       supportedFeatures,
     });
@@ -379,7 +381,7 @@ function createPluginHostService(options) {
       protocol,
       browserRuntimePool,
       paths,
-      netcattyVersion: options.app.getVersion(),
+      netcattyVersion,
       apiVersion: PLUGIN_API_VERSION,
       supportedFeatures,
       runtimeDirectory,

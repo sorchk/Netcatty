@@ -13,6 +13,7 @@ const {
   resolveSaveDialogDefaultPath,
   resolveDirectoryDialogDefaultPath,
 } = require("./dialogDefaultPath.cjs");
+const { resolveRuntimeAppVersion } = require("../appVersion.cjs");
 
 const excludedFigSpecPrefixes = ["aws", "gcloud", "az"];
 
@@ -1155,9 +1156,12 @@ function createBridgeRegistrar(context) {
   
     // App information for About/Application screens
     ipcMain.handle("netcatty:app:getInfo", async () => {
+      // Release builds stamp package.json in CI. Web-service builds do not,
+      // so resolve a version from the git tag instead of showing 0.0.0.
+      const version = resolveRuntimeAppVersion(app);
       return {
         name: app.getName(),
-        version: app.getVersion(),
+        version,
         platform: process.platform,
       };
     });

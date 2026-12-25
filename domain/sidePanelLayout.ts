@@ -15,15 +15,15 @@ export function isPluginSidePanelTool(value: unknown): value is `plugin-view:${s
 }
 
 /**
- * Web mode has no AI backend and cannot host desktop plugin views, so those
- * side-panel tools are removed from the available tool list.
+ * Web mode cannot host desktop plugin views, so plugin side-panel tools are
+ * removed from the available tool list. The built-in AI chat stays available.
  */
 export function filterSidePanelToolsForWeb<T extends string>(
   tools: readonly T[],
   web: boolean,
 ): T[] {
   if (!web) return [...tools];
-  return tools.filter((tool) => tool !== 'ai' && !isPluginSidePanelTool(tool));
+  return tools.filter((tool) => !isPluginSidePanelTool(tool));
 }
 
 export type SidePanelSplitDirection = 'horizontal' | 'vertical';

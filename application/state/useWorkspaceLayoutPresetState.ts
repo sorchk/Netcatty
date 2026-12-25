@@ -108,7 +108,7 @@ export function useWorkspaceLayoutPresetState() {
       const usable = withoutUnavailableSidePanelTools(
         preset.layout,
         (tool) => {
-          if (isWebMode() && (tool === 'ai' || isPluginSidePanelTool(tool))) return false;
+          if (isWebMode() && isPluginSidePanelTool(tool)) return false;
           if (tool === 'sftp') return allowSftp;
           if (tool === 'browser') return sftpTransportSupported;
           return true;

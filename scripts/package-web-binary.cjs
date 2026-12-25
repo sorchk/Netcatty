@@ -15,6 +15,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 const { scan, formatBytes } = require("./prune-runtime-platform.cjs");
+const { resolveAppVersion } = require("../electron/appVersion.cjs");
 
 const ROOT = path.resolve(__dirname, "..");
 const RUNTIME_DIRS = [
@@ -50,6 +51,14 @@ function copyIntoStage(stageDir) {
     const source = path.join(ROOT, relative);
     if (fs.existsSync(source)) fs.copyFileSync(source, path.join(stageDir, relative));
   }
+}
+
+function stampPackageVersion(stageDir, version) {
+  const packagePath = path.join(stageDir, "package.json");
+  if (!fs.existsSync(packagePath)) return;
+  const pkg = JSON.parse(fs.readFileSync(packagePath, "utf8"));
+  pkg.version = version;
+  fs.writeFileSync(packagePath, `${JSON.stringify(pkg, null, 2)}\n`);
 }
 
 const ELF_MACHINE_BY_ARCH = { arm64: 0xb7, x64: 0x3e };
@@ -198,7 +207,9 @@ function main() {
   const args = process.argv.slice(2);
   const skipBuild = args.includes("--skip-build");
   const skipInstall = args.includes("--skip-install");
-  const appVersion = require(path.join(ROOT, "package.json")).version || "0.0.0";
+  const packageVersion = require(path.join(ROOT, "package.json")).version || "0.0.0";
+  const appVersion = resolveAppVersion({ packageVersion, rootDir: ROOT });
+  log(`Version: ${appVersion}`);
   const arch = process.arch;
   if (process.platform !== "linux") {
     throw new Error(`The web binary can only be built on Linux (current platform: ${process.platform})`);
@@ -244,6 +255,8 @@ function main() {
   copyNativeBuildArtifacts(stageDir);
   removeExampleWorkspaceLinks(stageDir);
   removeBrokenSymlinks(stageDir);
+  // The embedded runtime reads its version from the staged package.json.
+  stampPackageVersion(stageDir, appVersion);
 
   const payloadPath = path.join(workDir, "app.tar.gz");
   log("Creating runtime archive...");

@@ -86,6 +86,11 @@ The binary is built for the architecture of the machine that packages it
 (`arm64` or `x64`); use a matching Linux machine or container to build another
 architecture. Pass `--skip-build` to reuse an existing `dist/` build.
 
+The reported version is taken from a stamped `package.json` (release builds)
+or the nearest git version tag (`v1.x.y`), and embedded into the binary. Set
+`NETCATTY_APP_VERSION` when packaging to override it (for example when the
+checkout has no git metadata).
+
 Run it directly:
 
 ```bash
@@ -99,50 +104,6 @@ and starts the web service. All configuration variables in
 `NETCATTY_WEB_PORT` and `NETCATTY_WEB_STATIC_DIR`. Subsequent starts reuse the
 extracted runtime. A systemd unit can point `ExecStart` at the binary directly.
 
-## Docker
-
-The `Dockerfile` at the repository root packages the web service. The image
-runs the Electron main process in web mode as the unprivileged `netcatty` user
-(uid 10001), sets `NETCATTY_WEB=1`, `NETCATTY_WEB_HOST=0.0.0.0`,
-`NETCATTY_WEB_PORT=8787` and `NETCATTY_WEB_STATIC_DIR=/app/dist`, and disables
-the Chromium sandbox with `NETCATTY_NO_SANDBOX=1` (the container boundary is
-the isolation; it also disables the GPU and runs it in-process, and uses a
-disk-backed `/dev/shm`). Electron starts on the headless Ozone platform, so the
-image needs no X server or Xvfb. Runtime dependencies are pruned to Linux
-glibc: optional packages and prebuilt binaries for Windows, macOS, other CPUs
-and musl are removed by `scripts/prune-runtime-platform.cjs` during the build.
-The same step (`--web`) removes the external coding-agent SDKs/CLIs (Claude
-Code, Codex, Copilot, Cursor, CodeBuddy, OpenCode) and the Fig completion
-specs. The built-in Catty AI is bundled into the renderer and stays available.
-Override any environment variable with `-e`.
-
-Build linux/amd64 and linux/arm64 images with the helper script:
-
-```bash
-scripts/build-docker.sh                       # both platforms, per-arch local tags
-scripts/build-docker.sh --push --tag 1.0.0    # multi-arch manifest in a registry
-```
-
-`--load` can only load one platform at a time, so without `--push` the script
-loads `netcatty-web:<tag>-amd64` and `netcatty-web:<tag>-arm64`. Building a
-non-native platform needs QEMU emulation:
-`docker run --privileged --rm tonistiigi/binfmt --install all`.
-
-`docker-compose.yml` is a working example: it binds the port to loopback, reads
-the token from `.env`, keeps `/home/netcatty/.config` in a named
-volume, and gives Chromium 256 MiB of shared memory.
-
-```bash
-printf 'NETCATTY_WEB_TOKEN=%s\n' "$(openssl rand -base64 32)" > .env
-docker compose up -d --build
-```
-
-Sessions live in memory, so restarting the container signs everyone out. Behind
-a reverse proxy, preserve the `Host` header and set `X-Forwarded-Proto` as
-described above. Vault secrets fall back to `basic_text` unless the container
-has a Secret Service; set `NETCATTY_WEB_REQUIRE_ENCRYPTION=1` to refuse to
-start instead.
-
 ## Configuration
 
 | Variable | Default | Meaning |
@@ -154,6 +115,7 @@ start instead.
 | `NETCATTY_WEB_TOKEN_FILE` | unset | Path to a file containing the access token. The file is read and trimmed at startup; an empty file aborts startup. Used only when `NETCATTY_WEB_TOKEN` is unset or empty. |
 | `NETCATTY_WEB_STATIC_DIR` | `<repo>/dist` | Directory containing the built browser UI (`web.html` and assets). |
 | `NETCATTY_WEB_REQUIRE_ENCRYPTION` | unset | Set to `1` to refuse to start when Electron `safeStorage` encryption is unavailable. Without it, a warning is printed and credentials fall back to `basic_text`. |
+| `NETCATTY_APP_VERSION` | unset | Override the version shown in Settings (and reported to plugins); normally derived from the stamped `package.json` or nearest git tag. |
 
 `NETCATTY_WEB_REQUIRE_ENCRYPTION=1` matters on headless servers: without a
 Secret Service (gnome-keyring or libsecret), Electron's `safeStorage` uses
@@ -310,8 +272,10 @@ Web mode reuses the desktop application and degrades desktop-only features:
 
 - No window controls, tray icon, app lock, auto-update, external editor,
   native file dialogs or drag-and-drop of local files.
-- No Catty AI chat side panel and no plugin side panels; the plugin host is not
-  started in web mode.
+- No plugin side panels; the plugin host is not started in web mode.
+- Catty AI chat is available in web mode. The server process makes the model
+  requests, so configure providers in Settings and keep the browser tab open
+  while a turn runs.
 - No detached windows or pop-out terminal windows. Settings open as a route in
   the same tab.
 - FIDO hardware security keys are not supported in web mode. Use passwords or
@@ -353,8 +317,8 @@ Web mode reuses the desktop application and degrades desktop-only features:
 
 - `Missing X server or $DISPLAY`: web mode was not started through
   `electron/launch.cjs` (or launched without `--ozone-platform=headless` on
-  Linux). Use `npm run start:web`, the Docker image, or add the switch to a
-  direct Electron launch.
+  Linux). Use `npm run start:web`, or add the switch to a direct Electron
+  launch.
 - `[Web] safeStorage unavailable; vault secrets will use basic_text`: install a
   Secret Service such as gnome-keyring/libsecret, or set
   `NETCATTY_WEB_REQUIRE_ENCRYPTION=1` to refuse to start instead.

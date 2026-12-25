@@ -13,7 +13,6 @@
 /*
 
 # --- Layer 2: allowlist root files ---
-!.dockerignore
 !.gitattributes
 !.gitignore
 !.npmrc
@@ -25,8 +24,6 @@
 !CODE_OF_CONDUCT.md
 !CODE_SIGNING_POLICY.md
 !CONTRIBUTING.md
-!docker-compose.yml
-!Dockerfile
 !LICENSE
 !PRIVACY.md
 !README.ja-JP.md

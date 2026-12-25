@@ -72,6 +72,8 @@ test("exposes id, url and senderFrame from the constructor options", () => {
     url: "http://127.0.0.1:8787/",
     origin: "http://127.0.0.1:8787",
   });
+  assert.equal(vc.mainFrame, vc.senderFrame);
+  assert.equal(vc.__netcattyWebClient, true);
   assert.equal(vc.isDestroyed(), false);
 });
 

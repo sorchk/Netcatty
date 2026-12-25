@@ -1943,3 +1943,31 @@ test("handler context does not shadow sub-module require inside with(ctx) handle
     restore();
   }
 });
+
+test("web mode accepts AI IPC from authenticated virtual browser clients", async (t) => {
+  const previousWeb = process.env.NETCATTY_WEB;
+  process.env.NETCATTY_WEB = "1";
+  t.after(() => {
+    if (previousWeb === undefined) delete process.env.NETCATTY_WEB;
+    else process.env.NETCATTY_WEB = previousWeb;
+  });
+
+  const { bridge, restore } = loadBridgeWithMocks();
+  t.after(restore);
+  const ipcMain = createIpcMainStub();
+  bridge.init({
+    sessions: new Map(),
+    sftpClients: new Map(),
+    electronModule: { app: { getPath: () => process.cwd() }, session: {} },
+  });
+  bridge.registerHandlers(ipcMain);
+
+  const handler = ipcMain.handlers.get("netcatty:ai:sync-providers");
+  const webSender = { id: 1_000_001, __netcattyWebClient: true };
+
+  assert.deepEqual(await handler({ sender: webSender }, { providers: [] }), { ok: true });
+  assert.deepEqual(await handler({ sender: { id: 1_000_002 } }, { providers: [] }), { ok: false });
+
+  process.env.NETCATTY_WEB = "0";
+  assert.deepEqual(await handler({ sender: webSender }, { providers: [] }), { ok: false });
+});

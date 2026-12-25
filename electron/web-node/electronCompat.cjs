@@ -13,6 +13,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { EventEmitter } = require("node:events");
 const { createHeadlessHostWindow } = require("./hostWindow.cjs");
+const { resolveAppVersion } = require("../appVersion.cjs");
 
 const repoRoot = path.resolve(__dirname, "..", "..");
 const packageJson = (() => {
@@ -154,7 +155,11 @@ function createApp() {
   app.setName = (value) => {
     if (typeof value === "string" && value.length > 0) appName = value;
   };
-  app.getVersion = () => String(packageJson.version || "0.0.0");
+  app.getVersion = () => resolveAppVersion({
+    packageVersion: packageJson.version,
+    rootDir: repoRoot,
+    env: process.env,
+  });
   app.getAppPath = () => process.env.NETCATTY_APP_PATH || repoRoot;
   app.getLocale = () => "en-US";
   app.getLocaleCountryCode = () => "US";

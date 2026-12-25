@@ -1109,7 +1109,7 @@ function TerminalLayerSidePanelInner({ ctx, pluginSidebar }: { ctx: SidePanelCon
         onClick: () => handleSwitchSidePanelTab?.(page.tool) })),
     ];
     const visibleItems = isWebMode()
-      ? allItems.filter((item) => item.id !== 'ai' && !isPluginSidePanelTool(item.id))
+      ? allItems.filter((item) => !isPluginSidePanelTool(item.id))
       : allItems;
     if (!isFocusedRemoteDesktop) return visibleItems;
     // Exclude terminal-only side panels on VNC/RDP tabs; keep AI, Notes, and SSH companion SFTP.

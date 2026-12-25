@@ -175,13 +175,13 @@ test('dock position validator accepts only known positions', () => {
   assert.equal(isSidePanelDockPosition(42), false);
 });
 
-test('web mode filters AI and plugin side-panel tools without touching desktop lists', () => {
+test('web mode filters plugin side-panel tools but keeps AI chat without touching desktop lists', () => {
   const tools = ['sftp', 'notes', 'ai', 'plugin-view:example'] as const;
   const desktop = filterSidePanelToolsForWeb(tools, false);
   const web = filterSidePanelToolsForWeb(tools, true);
 
   assert.deepEqual(desktop, ['sftp', 'notes', 'ai', 'plugin-view:example']);
   assert.notEqual(desktop, tools);
-  assert.deepEqual(web, ['sftp', 'notes']);
+  assert.deepEqual(web, ['sftp', 'notes', 'ai']);
   assert.deepEqual(tools, ['sftp', 'notes', 'ai', 'plugin-view:example']);
 });

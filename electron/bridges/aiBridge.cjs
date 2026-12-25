@@ -487,6 +487,12 @@ function _validateSenderImpl(event, allowSettings) {
     const senderId = event.sender?.id;
     if (senderId == null) return false;
 
+    // Web mode serves authenticated browser clients whose events arrive from a
+    // VirtualWebContents instead of the hidden host window.
+    if (process.env.NETCATTY_WEB === "1" && event.sender?.__netcattyWebClient === true) {
+      return true;
+    }
+
     // Allow main window
     if (mainWebContentsId != null && senderId === mainWebContentsId) return true;
 

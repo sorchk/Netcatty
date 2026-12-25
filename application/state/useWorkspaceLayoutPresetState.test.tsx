@@ -168,7 +168,7 @@ test('saved default resolves per session with fresh ids and protocol-aware pruni
   }
 });
 
-test('web mode prunes AI and plugin panes from restored default layouts', async () => {
+test('web mode prunes plugin panes but keeps AI panes in restored default layouts', async () => {
   const values = new Map<string, string>();
   const fakeStorage = {
     getItem: (key: string) => values.get(key) ?? null,
@@ -231,9 +231,9 @@ test('web mode prunes AI and plugin panes from restored default layouts', async 
     assert.ok(webResolved);
     assert.deepEqual(
       collectSidePanelPanes(webResolved.layout.root).map((pane) => pane.tool),
-      ['scripts'],
+      ['scripts', 'ai'],
     );
-    assert.equal(webResolved.focusedTool, 'scripts');
+    assert.equal(webResolved.focusedTool, 'ai');
   } finally {
     if (previousWindow) {
       Object.defineProperty(globalThis, 'window', previousWindow);
