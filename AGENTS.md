@@ -185,6 +185,14 @@ Full contributor guidance (setup, commits, PR process): [CONTRIBUTING.md](./CONT
 - On supported first-party paths, assume Netcatty's own launcher provides required integration environment such as `NETCATTY_TOOL_CLI_DISCOVERY_FILE`.
 - If a review concern depends on external exposure, third-party compatibility, or public API stability, call it out as out of scope unless the task explicitly includes that contract.
 
+## Fork Web Service Mode and Upstream Sync
+
+This fork carries Web Service Mode changes on top of `binaricat/Netcatty`. Before
+merging or updating from upstream, read
+[docs/web-service-upstream-sync.md](docs/web-service-upstream-sync.md). It records
+the fork's architecture invariants, conflict hotspots, and verification
+checklist.
+
 ---
 
 ## Aside Panel Design System
