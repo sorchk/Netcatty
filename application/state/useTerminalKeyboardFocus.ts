@@ -1,10 +1,11 @@
 import { useEffect } from "react";
 import { netcattyBridge } from "../../infrastructure/services/netcattyBridge";
+import { isWebMode } from "../../domain/webMode";
 import { installTerminalKeyboardFocusTracking } from "./terminalKeyboardFocus";
 
 export function useTerminalKeyboardFocus(enabled = true): void {
   useEffect(() => {
-    if (!enabled) return undefined;
+    if (!enabled || isWebMode()) return undefined;
     const bridge = netcattyBridge.get();
     if (!bridge?.setTerminalKeyboardFocus) return undefined;
 

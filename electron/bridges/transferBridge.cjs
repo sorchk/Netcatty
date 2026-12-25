@@ -177,7 +177,7 @@ function broadcastGlobalTransferEvent(payload) {
   // downloads the binary when dist/ is missing, hanging transferBridge tests
   // for tens of seconds per progress/pause event. process.versions.electron is
   // only set inside a real Electron main/renderer process.
-  if (typeof process.versions?.electron !== "string" && process.env.NETCATTY_NODE_WEB !== "1") return;
+  if (typeof process.versions?.electron !== "string") return;
   try {
     const electron = require("electron");
     // Outside Electron, require("electron") is a path string — not the API.

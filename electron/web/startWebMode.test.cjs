@@ -15,8 +15,12 @@ const {
 } = require("./startWebMode.cjs");
 
 function createFakeIpcMain() {
+  const handlers = new Map();
   return {
-    handle() {},
+    handlers,
+    handle(channel, handler) {
+      handlers.set(channel, handler);
+    },
     on() {},
     once() {},
     removeHandler() {},

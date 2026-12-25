@@ -6,7 +6,7 @@ const readOsReleaseFromArgv = () => {
   return arg ? arg.slice(OS_RELEASE_ARG_PREFIX.length) : "";
 };
 const os = { release: readOsReleaseFromArgv };
-const randomUUID = () => globalThis.crypto.randomUUID();
+const { randomUuid: randomUUID } = require("./preload/randomUuid.cjs");
 const { SessionTombstones } = require("./preload/sessionTombstones.cjs");
 const { createPreloadApi } = require("./preload/api.cjs");
 const {

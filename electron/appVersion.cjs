@@ -5,8 +5,8 @@ const { execFileSync } = require("node:child_process");
 /**
  * The repository keeps package.json at 0.0.0; release CI stamps the real
  * version (`npm pkg set version=...`) before packaging. Web-service builds
- * (source checkout, Docker image, single-file binary) do not go through that
- * job, so derive a displayable version from the nearest version tag instead.
+ * (source checkout and packaged web service) do not go through that job, so
+ * derive a displayable version from the nearest version tag instead.
  */
 
 const PLACEHOLDER_VERSION = "0.0.0";

@@ -15,8 +15,8 @@ single operator; it is not a multi-user server. See
 ## Requirements
 
 - Node.js 22 or newer and npm (see `engines` in `package.json`) to build or run from source.
-- A Linux host. The `npm run start:web` path runs Electron; the single-file
-  binary does not need Electron, Chromium or a display server.
+- A Linux host. Both `npm run start:web` and the packaged web service run
+  Electron; no X server or Xvfb is needed.
 - A C/C++ build toolchain if `npm install` needs to rebuild native modules
   (`node-pty`).
 - A TLS-terminating reverse proxy such as nginx or Caddy for any non-loopback
@@ -67,42 +67,47 @@ printed.
 Open the URL in a browser, sign in with the token, and the UI loads. Stop the
 service with Ctrl+C or SIGTERM; the server closes its sockets and exits.
 
-## Single-file Linux binary
+## Packaged Linux web service
 
-For a Linux deployment without Electron, Chromium, Xvfb or the project
-`node_modules`, package a self-contained binary on the target architecture:
-
-```bash
-npm install
-npm run package:web-binary
-```
-
-The command runs `npm run build:web`, stages the production runtime files plus
-pruned Linux `node_modules`, embeds them into the Node.js runtime as a Node SEA
-asset, and writes `build/web-binary/netcatty-web-linux-<arch>`. The resulting
-file includes the Node.js runtime and all JavaScript/native runtime
-dependencies; it does not include Electron/Chromium or external AI agent SDKs.
-The binary is built for the architecture of the machine that packages it
-(`arm64` or `x64`); use a matching Linux machine or container to build another
-architecture. Pass `--skip-build` to reuse an existing `dist/` build.
-
-The reported version is taken from a stamped `package.json` (release builds)
-or the nearest git version tag (`v1.x.y`), and embedded into the binary. Set
-`NETCATTY_APP_VERSION` when packaging to override it (for example when the
-checkout has no git metadata).
-
-Run it directly:
+To build a self-contained Electron web-service bundle, run on a host matching
+the target architecture:
 
 ```bash
-NETCATTY_WEB_TOKEN='choose-a-long-random-token' ./build/web-binary/netcatty-web-linux-arm64
+npm ci
+npm run package:web-service -- --arch arm64   # use --arch amd64 on x86_64
 ```
 
-On first run the binary extracts its runtime into
-`${NETCATTY_WEB_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/netcatty-web}/<version>-<id>-linux-<arch>/`
-and starts the web service. All configuration variables in
-[Configuration](#configuration) still apply, including `NETCATTY_WEB_DATA_DIR`,
-`NETCATTY_WEB_PORT` and `NETCATTY_WEB_STATIC_DIR`. Subsequent starts reuse the
-extracted runtime. A systemd unit can point `ExecStart` at the binary directly.
+The script prepares the target's native modules, builds the renderer, and
+packages an unpacked Electron app. It writes
+`release/netcatty-web-service-linux-<arch>.tar.gz` and the matching unpacked
+directory. The archive contains:
+
+- `bin/netcatty-web-service` — launcher that enables web mode, locates the user
+  session D-Bus, and applies the headless Chromium flags.
+- `app/` — the unpacked Electron application.
+- `systemd/netcatty-web.service` — a systemd user unit.
+- `README.md` — quick-start and background-service instructions.
+
+`arm64` builds require an aarch64 host and `amd64` an x86_64 host because
+`node-pty` and `serialport` are native modules. Pass `--skip-build` to reuse an
+existing renderer and native build.
+
+Quick test:
+
+```bash
+tar -xzf release/netcatty-web-service-linux-arm64.tar.gz -C ~
+cd ~/netcatty-web-service
+export NETCATTY_WEB_TOKEN='choose-a-long-random-token'
+export NETCATTY_WEB_REQUIRE_ENCRYPTION=1
+./bin/netcatty-web-service
+```
+
+Stop any other Netcatty instance using the same user-data directory first (the
+app enforces a single-instance lock). For a side-by-side test, set an isolated
+`XDG_CONFIG_HOME` and a different `NETCATTY_WEB_PORT`. Credential protection
+still requires an unlocked Secret Service, such as `gnome-keyring`, in the user
+session. Install the included unit under `~/.config/systemd/user/` for a
+persistent background service.
 
 ## Configuration
 

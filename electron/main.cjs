@@ -79,7 +79,6 @@ try {
   electronModule = require("electron");
 }
 const isWebMode = process.env.NETCATTY_WEB === "1";
-const isNodeWebRuntime = process.env.NETCATTY_NODE_WEB === "1";
 
 const { app, BrowserWindow, Menu, protocol, shell, clipboard, session, ipcMain } = electronModule || {};
 if (!app || !BrowserWindow) {
@@ -230,20 +229,7 @@ const getAutoUpdateBridge = createLazyModule("./bridges/autoUpdateBridge.cjs");
 const getAiBridge = createLazyModule("./bridges/aiBridge.cjs");
 const getHttpNetworkProxyBridge = createLazyModule("./bridges/httpNetworkProxyBridge.cjs");
 const getDesktopWindowManager = createLazyModule("./bridges/windowManager.cjs");
-const getWindowManager = isNodeWebRuntime
-  ? (() => {
-      let cached = null;
-      return () => {
-        if (!cached) {
-          const { createWindowManagerStub } = require("./web-node/windowManagerStub.cjs");
-          cached = createWindowManagerStub({
-            getHostWindow: () => electronModule.__getHostWindow?.() ?? null,
-          });
-        }
-        return cached;
-      };
-    })()
-  : getDesktopWindowManager;
+const getWindowManager = getDesktopWindowManager;
 const getVaultBackupBridge = createLazyModule("./bridges/vaultBackupBridge.cjs");
 const {
   DEFAULT_APP_LOCK_SETTINGS,

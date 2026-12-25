@@ -6,7 +6,7 @@ const {
   stageRendererFileToTemp,
   stageRendererFileViaIpc,
 } = require("./stageUploadFile.cjs");
-const randomUUID = () => globalThis.crypto.randomUUID();
+const { randomUuid: randomUUID } = require("./randomUuid.cjs");
 
 function createPreloadApi(ctx) {
   const sessionLogFinalizers = new Set();

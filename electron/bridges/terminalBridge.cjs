@@ -24,13 +24,57 @@ let _pty = null;
 let _serialPort = null;
 if (!isElectronRuntime) {
   ensureNodePtySpawnHelperExecutable();
-  _pty = require("node-pty");
+  try {
+    _pty = require("node-pty");
+  } catch {
+    // Keep the service bootable and surface the full loader diagnostics when
+    // a local terminal is actually requested.
+  }
   ({ SerialPort: _serialPort } = require("serialport"));
+}
+function describeNodePtyNativeLoadFailures() {
+  let packageRoot;
+  try {
+    packageRoot = path.dirname(require.resolve("node-pty/package.json"));
+  } catch {
+    return [];
+  }
+  const candidates = [
+    path.join(packageRoot, "build", "Release", "pty.node"),
+    path.join(packageRoot, "build", "Debug", "pty.node"),
+    path.join(packageRoot, "prebuilds", `${process.platform}-${process.arch}`, "pty.node"),
+  ];
+  const failures = [];
+  for (const candidate of candidates) {
+    const relative = path.relative(packageRoot, candidate);
+    if (!fs.existsSync(candidate)) {
+      failures.push(`${relative}: not found`);
+      continue;
+    }
+    try {
+      process.dlopen({ exports: {} }, candidate);
+    } catch (error) {
+      failures.push(`${relative}: ${error.message}`);
+    }
+  }
+  return failures;
 }
 function getPty() {
   if (!_pty) {
     ensureNodePtySpawnHelperExecutable();
-    _pty = require("node-pty");
+    try {
+      _pty = require("node-pty");
+    } catch (error) {
+      const failures = describeNodePtyNativeLoadFailures();
+      const details = failures.length > 0 ? `\nNative module candidates:\n${failures.map((failure) => `  ${failure}`).join("\n")}` : "";
+      const wrapped = new Error(
+        `node-pty native module could not be loaded: ${error.message}. ` +
+          "The installed native addon may have been built for a newer glibc, a different CPU architecture, " +
+          `or a different runtime than this host.${details}`,
+      );
+      wrapped.cause = error;
+      throw wrapped;
+    }
   }
   return _pty;
 }

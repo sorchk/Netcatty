@@ -205,6 +205,12 @@ export function useAppLockState(settings: AppLockSettings) {
     return result;
   }, [refreshRuntimeState, setRuntimeState]);
 
+  const resync = useCallback(async () => {
+    // Gate focus/reopen listeners call this without awaiting; in web mode the
+    // app-lock IPC channels are intentionally unavailable.
+    await refreshRuntimeState().catch(() => {});
+  }, [refreshRuntimeState]);
+
   const refreshSystemUnlockStatus = useCallback(async () => {
     try {
       const nextStatus = await bridge?.getAppLockSystemUnlockStatus?.();
@@ -292,7 +298,7 @@ export function useAppLockState(settings: AppLockSettings) {
     refreshSystemUnlockStatus,
     reset,
     recordActivity,
-    resync: refreshRuntimeState,
+    resync,
   }), [
     effectiveRuntimeState.initialized,
     effectiveRuntimeState.locked,
@@ -304,6 +310,6 @@ export function useAppLockState(settings: AppLockSettings) {
     refreshSystemUnlockStatus,
     reset,
     recordActivity,
-    refreshRuntimeState,
+    resync,
   ]);
 }
