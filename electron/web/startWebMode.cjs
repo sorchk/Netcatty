@@ -127,17 +127,26 @@ async function startWebMode({
   const virtualClients = new Set();
   const virtualById = new Map();
 
-  const hostWindow = await getWindowManager().createWindow(electronModule, {
-    preload,
-    devServerUrl: effectiveDevServerUrl,
-    isDev,
-    appIcon: appIconManager.getAppIconPath(appPath),
-    isMac: false,
-    electronDir,
-    onRegisterBridge: registerBridges,
-    startHidden: true,
-    headless: true,
-  });
+  const isNodeWebRuntime = process.env.NETCATTY_NODE_WEB === "1" && electronModule.__netcattyNodeCompat === true;
+  const hostWindow = isNodeWebRuntime
+    ? (() => {
+        const { createHeadlessHostWindow } = require("../web-node/hostWindow.cjs");
+        const window = createHeadlessHostWindow();
+        electronModule.__setHostWindow?.(window);
+        registerBridges(window);
+        return window;
+      })()
+    : await getWindowManager().createWindow(electronModule, {
+        preload,
+        devServerUrl: effectiveDevServerUrl,
+        isDev,
+        appIcon: appIconManager.getAppIconPath(appPath),
+        isMac: false,
+        electronDir,
+        onRegisterBridge: registerBridges,
+        startHidden: true,
+        headless: true,
+      });
 
   const server = createWebServer({
     host: process.env.NETCATTY_WEB_HOST || "127.0.0.1",

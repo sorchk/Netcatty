@@ -99,6 +99,7 @@ function createOpenTerminalHarness() {
     app: { on: (_event, handler) => { handle = handler; } },
     sshDeepLinkEnabled: false,
     jmsDeepLinkEnabled: false,
+    isWebMode: false,
     queueSshDeepLink: (url) => queued.push({ kind: "ssh", url }),
     queueTelnetDeepLink: (url) => queued.push({ kind: "telnet", url }),
     queueJmsDeepLink: (url) => queued.push({ kind: "jms", url }),

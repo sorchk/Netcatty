@@ -14,8 +14,9 @@ single operator; it is not a multi-user server. See
 
 ## Requirements
 
-- Node.js 22 or newer and npm (see `engines` in `package.json`).
-- A Linux host that can run Electron. The examples below target Linux.
+- Node.js 22 or newer and npm (see `engines` in `package.json`) to build or run from source.
+- A Linux host. The `npm run start:web` path runs Electron; the single-file
+  binary does not need Electron, Chromium or a display server.
 - A C/C++ build toolchain if `npm install` needs to rebuild native modules
   (`node-pty`).
 - A TLS-terminating reverse proxy such as nginx or Caddy for any non-loopback
@@ -65,6 +66,38 @@ printed.
 
 Open the URL in a browser, sign in with the token, and the UI loads. Stop the
 service with Ctrl+C or SIGTERM; the server closes its sockets and exits.
+
+## Single-file Linux binary
+
+For a Linux deployment without Electron, Chromium, Xvfb or the project
+`node_modules`, package a self-contained binary on the target architecture:
+
+```bash
+npm install
+npm run package:web-binary
+```
+
+The command runs `npm run build:web`, stages the production runtime files plus
+pruned Linux `node_modules`, embeds them into the Node.js runtime as a Node SEA
+asset, and writes `build/web-binary/netcatty-web-linux-<arch>`. The resulting
+file includes the Node.js runtime and all JavaScript/native runtime
+dependencies; it does not include Electron/Chromium or external AI agent SDKs.
+The binary is built for the architecture of the machine that packages it
+(`arm64` or `x64`); use a matching Linux machine or container to build another
+architecture. Pass `--skip-build` to reuse an existing `dist/` build.
+
+Run it directly:
+
+```bash
+NETCATTY_WEB_TOKEN='choose-a-long-random-token' ./build/web-binary/netcatty-web-linux-arm64
+```
+
+On first run the binary extracts its runtime into
+`${NETCATTY_WEB_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/netcatty-web}/<version>-<id>-linux-<arch>/`
+and starts the web service. All configuration variables in
+[Configuration](#configuration) still apply, including `NETCATTY_WEB_DATA_DIR`,
+`NETCATTY_WEB_PORT` and `NETCATTY_WEB_STATIC_DIR`. Subsequent starts reuse the
+extracted runtime. A systemd unit can point `ExecStart` at the binary directly.
 
 ## Docker
 

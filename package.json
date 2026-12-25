@@ -28,6 +28,7 @@
     "build:web": "npm run build:web-preload && npm run build:plugin-packages && node scripts/copy-monaco.cjs && vite build",
     "dev:web": "npm run build:web-preload && npm run build:plugin-runtime-deps && vite",
     "start:web": "NETCATTY_WEB=1 node electron/launch.cjs",
+    "package:web-binary": "node scripts/package-web-binary.cjs",
     "prebuild": "node scripts/copy-monaco.cjs && npm run build:preload && npm run build:web-preload",
     "fetch:mosh": "node scripts/fetch-mosh-binaries.cjs",
     "fetch:mosh:dev": "node scripts/fetch-mosh-binaries.cjs --host --resolve-release",

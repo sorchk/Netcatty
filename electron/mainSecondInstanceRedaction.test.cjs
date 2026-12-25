@@ -19,6 +19,7 @@ function createHarness() {
     app: { on: (_event, handler) => { handle = handler; } },
     sshDeepLinkEnabled: false,
     jmsDeepLinkEnabled: false,
+    isWebMode: false,
     queueSshDeepLink: (url) => queued.push(url),
     queueTelnetDeepLink: (url) => queued.push(url),
     queueJmsDeepLink: (url) => queued.push(url),
