@@ -10,11 +10,15 @@ import { useSettingsFocus } from "./SettingsFocusContext";
 type SettingsSearchControlProps = {
   includePlugins?: boolean;
   className?: string;
+  compact?: boolean;
+  onRequestExpand?: () => void;
 };
 
 export function SettingsSearchControl({
   includePlugins = true,
   className,
+  compact = false,
+  onRequestExpand,
 }: SettingsSearchControlProps) {
   const { t } = useI18n();
   const { requestFocus, registerOpenSearch } = useSettingsFocus();
@@ -44,17 +48,25 @@ export function SettingsSearchControl({
     setActiveIndex(0);
   }, [query, hits.length]);
 
+  const openSearch = useCallback(() => {
+    onRequestExpand?.();
+    setExpanded(true);
+    window.requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    });
+  }, [onRequestExpand]);
+
   useEffect(() => {
-    const open = () => {
-      setExpanded(true);
-      window.requestAnimationFrame(() => {
-        inputRef.current?.focus();
-        inputRef.current?.select();
-      });
-    };
-    registerOpenSearch(open);
+    registerOpenSearch(openSearch);
     return () => registerOpenSearch(null);
-  }, [registerOpenSearch]);
+  }, [registerOpenSearch, openSearch]);
+
+  useEffect(() => {
+    if (compact && expanded) {
+      collapseSearch(false);
+    }
+  }, [compact, expanded, collapseSearch]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -126,6 +138,27 @@ export function SettingsSearchControl({
     ? `${optionIdPrefix}-${hits[activeIndex].entry.id}`
     : undefined;
 
+  if (compact) {
+    return (
+      <div className={cn("flex justify-center pb-2", className)} ref={rootRef}>
+        <button
+          id="settings-search-open"
+          ref={openButtonRef}
+          type="button"
+          onClick={openSearch}
+          className={cn(
+            "app-no-drag flex h-10 w-10 items-center justify-center rounded-md",
+            "text-muted-foreground transition-colors hover:bg-background/60 hover:text-foreground",
+          )}
+          aria-label={t("settings.search.open")}
+          title={t("settings.search.open")}
+        >
+          <Search size={16} className="shrink-0" />
+        </button>
+      </div>
+    );
+  }
+
   if (!expanded) {
     return (
       <div className={cn("px-0 pb-2", className)} ref={rootRef}>
@@ -133,7 +166,7 @@ export function SettingsSearchControl({
           id="settings-search-open"
           ref={openButtonRef}
           type="button"
-          onClick={() => setExpanded(true)}
+          onClick={openSearch}
           className={cn(
             "app-no-drag flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm",
             "text-muted-foreground transition-colors hover:bg-background/60 hover:text-foreground",

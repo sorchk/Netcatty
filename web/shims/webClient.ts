@@ -17,6 +17,14 @@ export interface WebClient {
   close(): void;
 }
 
+export interface WebClientOptions {
+  reconnect?: boolean;
+  createSocket?: () => WebSocketLike;
+  reconnectDelayMs?: number;
+  maxReconnectDelayMs?: number;
+  reconnectGraceMs?: number;
+}
+
 type ChannelListener = (event: any, ...args: any[]) => void;
 
 interface ListenerEntry {
@@ -51,11 +59,30 @@ function createRemoteError(error: unknown): Error {
   return err;
 }
 
-export function createWebClient(socket: WebSocketLike): WebClient {
+export function createWebClient(
+  initialSocket: WebSocketLike,
+  options: WebClientOptions = {},
+): WebClient {
+  const createSocket = options.createSocket;
+  const reconnectEnabled =
+    options.reconnect === true && typeof createSocket === "function";
+  const reconnectDelayMs = Math.max(0, options.reconnectDelayMs ?? 500);
+  const maxReconnectDelayMs = Math.max(
+    reconnectDelayMs,
+    options.maxReconnectDelayMs ?? 10_000,
+  );
+  const reconnectGraceMs = Math.max(
+    0,
+    options.reconnectGraceMs ?? 5 * 60 * 1000,
+  );
+  let socket: WebSocketLike = initialSocket;
   let nextId = 0;
   let open =
-    (socket as { readyState?: unknown }).readyState === WEBSOCKET_OPEN;
+    (initialSocket as { readyState?: unknown }).readyState === WEBSOCKET_OPEN;
   let closed = false;
+  let reconnectAttempt = 0;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let graceTimer: ReturnType<typeof setTimeout> | null = null;
   const queue: string[] = [];
   const pending = new Map<
     number,
@@ -68,7 +95,13 @@ export function createWebClient(socket: WebSocketLike): WebClient {
     if (closed) return;
     const data = JSON.stringify(frame);
     if (open) {
-      socket.send(data);
+      try {
+        socket.send(data);
+      } catch (error) {
+        console.error("[WebClient] send failed:", error);
+        queue.push(data);
+        handleConnectionLost();
+      }
     } else {
       queue.push(data);
     }
@@ -77,7 +110,16 @@ export function createWebClient(socket: WebSocketLike): WebClient {
   function flushQueue(): void {
     open = true;
     while (queue.length > 0 && !closed) {
-      socket.send(queue.shift() as string);
+      const data = queue[0];
+      try {
+        socket.send(data);
+      } catch (error) {
+        console.error("[WebClient] send failed:", error);
+        open = false;
+        handleConnectionLost();
+        return;
+      }
+      queue.shift();
     }
   }
 
@@ -87,6 +129,86 @@ export function createWebClient(socket: WebSocketLike): WebClient {
     }
     pending.clear();
     queue.length = 0;
+  }
+
+  function clearTimers(): void {
+    if (reconnectTimer !== null) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    if (graceTimer !== null) {
+      clearTimeout(graceTimer);
+      graceTimer = null;
+    }
+  }
+
+  function failConnection(): void {
+    if (closed) return;
+    closed = true;
+    open = false;
+    clearTimers();
+    ports.clear();
+    rejectPending();
+    try {
+      socket.close();
+    } catch {
+      // ignore
+    }
+  }
+
+  function scheduleReconnect(): void {
+    if (!reconnectEnabled || !createSocket || closed || reconnectTimer !== null) {
+      return;
+    }
+    const delay = Math.min(
+      maxReconnectDelayMs,
+      reconnectDelayMs * 2 ** reconnectAttempt,
+    );
+    reconnectAttempt += 1;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      if (closed || open || !reconnectEnabled || !createSocket) return;
+      let nextSocket: WebSocketLike;
+      try {
+        nextSocket = createSocket();
+      } catch (error) {
+        console.error("[WebClient] reconnect failed:", error);
+        scheduleReconnect();
+        return;
+      }
+      socket = nextSocket;
+      attachSocket(nextSocket);
+      if (
+        (nextSocket as { readyState?: unknown }).readyState === WEBSOCKET_OPEN
+      ) {
+        handleSocketOpen(nextSocket);
+      }
+    }, delay);
+  }
+
+  function handleConnectionLost(): void {
+    if (closed) return;
+    open = false;
+    if (!reconnectEnabled) {
+      closed = true;
+      clearTimers();
+      ports.clear();
+      rejectPending();
+      return;
+    }
+    if (graceTimer === null) {
+      if (reconnectGraceMs === 0) {
+        failConnection();
+        return;
+      }
+      graceTimer = setTimeout(() => {
+        graceTimer = null;
+        if (!closed && !open) {
+          failConnection();
+        }
+      }, reconnectGraceMs);
+    }
+    scheduleReconnect();
   }
 
   function removeEntry(channel: string, entry: ListenerEntry): void {
@@ -208,11 +330,14 @@ export function createWebClient(socket: WebSocketLike): WebClient {
     }
   }
 
-  socket.addEventListener("open", () => {
-    if (!closed) flushQueue();
-  });
+  function handleSocketOpen(target: WebSocketLike): void {
+    if (target !== socket || closed) return;
+    reconnectAttempt = 0;
+    clearTimers();
+    flushQueue();
+  }
 
-  socket.addEventListener("message", (event: any) => {
+  function handleMessage(event: any): void {
     const raw = event?.data;
     let frame: any;
     try {
@@ -226,14 +351,22 @@ export function createWebClient(socket: WebSocketLike): WebClient {
     } catch (error) {
       console.error("[WebClient] failed to handle frame:", error);
     }
-  });
+  }
 
-  socket.addEventListener("close", () => {
-    if (closed) return;
-    closed = true;
-    ports.clear();
-    rejectPending();
-  });
+  function attachSocket(target: WebSocketLike): void {
+    const isCurrent = () => target === socket && !closed;
+    target.addEventListener("open", () => {
+      if (isCurrent()) handleSocketOpen(target);
+    });
+    target.addEventListener("message", (event: any) => {
+      if (isCurrent()) handleMessage(event);
+    });
+    target.addEventListener("close", () => {
+      if (isCurrent()) handleConnectionLost();
+    });
+  }
+
+  attachSocket(initialSocket);
 
   return {
     invoke(channel: string, ...args: unknown[]): Promise<unknown> {
@@ -269,15 +402,7 @@ export function createWebClient(socket: WebSocketLike): WebClient {
       sendFrame({ type: "send", channel, args: encodeValue([message]) });
     },
     close(): void {
-      if (closed) return;
-      closed = true;
-      ports.clear();
-      rejectPending();
-      try {
-        socket.close();
-      } catch {
-        // ignore
-      }
+      failConnection();
     },
   };
 }

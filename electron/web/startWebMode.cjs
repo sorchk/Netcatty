@@ -145,6 +145,9 @@ async function startWebMode({
     staticDir: process.env.NETCATTY_WEB_STATIC_DIR || path.join(electronDir, "..", "dist"),
     token: resolveToken({ readFileSync: fs?.readFileSync ? fs.readFileSync.bind(fs) : nodeFs.readFileSync }),
     registry: wrapWebRegistry(registry),
+    reconnectGraceMs: process.env.NETCATTY_WEB_RECONNECT_GRACE_MS
+      ? Number(process.env.NETCATTY_WEB_RECONNECT_GRACE_MS)
+      : undefined,
     onClientCreated: (virtualWebContents) => {
       virtualClients.add(virtualWebContents);
       if (virtualWebContents && virtualWebContents.id !== undefined) {

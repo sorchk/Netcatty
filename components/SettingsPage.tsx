@@ -4,15 +4,17 @@ import { selectPluginThemeTokens } from "../application/state/pluginContribution
  * Settings Page - Standalone settings window content
  * This component is rendered in a separate Electron window
  */
-import { AppWindow, Cloud, FileType, HardDrive, Keyboard, Palette, Puzzle, Sparkles, TerminalSquare, X } from "lucide-react";
+import { AppWindow, Cloud, FileType, HardDrive, Keyboard, Palette, PanelLeftClose, PanelLeftOpen, Puzzle, Settings, Sparkles, TerminalSquare, X } from "lucide-react";
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useAISettingsState } from "../application/state/useAISettingsState";
 import { useAvailableFonts } from "../application/state/fontStore";
 import { usePortForwardingState } from "../application/state/usePortForwardingState";
+import { useStoredBoolean } from "../application/state/useStoredBoolean";
 import { useVaultState } from "../application/state/useVaultState";
 import { useWindowControls } from "../application/state/useWindowControls";
 import { useUpdateCheck } from "../application/state/useUpdateCheck";
 import { I18nProvider, useI18n } from "../application/i18n/I18nProvider";
+import { STORAGE_KEY_SETTINGS_SIDEBAR_COLLAPSED } from "../infrastructure/config/storageKeys";
 import { sanitizePortForwardingRulesForSync } from "../application/syncPayload";
 import { ReportRendererReady, type AppLockGateRenderContext } from "./AppLockGate";
 import { toast } from "./ui/toast";
@@ -21,6 +23,7 @@ import { SettingsFocusProvider, useSettingsFocus } from "./settings/SettingsFocu
 import { SettingsSearchControl } from "./settings/SettingsSearchControl";
 import { cancelSettingsFocus, focusSettingsAnchor } from "./settings/settingsFocus";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
 import { LazyLoadBoundary } from "./ui/lazy-load-boundary";
 import { ExternalMcpApprovalsHost } from "./ai/ExternalMcpApprovalsHost";
 import { useExternalMcpGrantPersister } from "./ai/useExternalMcpGrantPersister";
@@ -31,6 +34,7 @@ import { PluginPermissionHost } from "./plugins/PluginPermissionHost";
 import { isNativeCloseTabBound } from "../application/state/windowCommandClose";
 import { getSettingsWindowClassName } from "./settings/settingsWindowChrome";
 import { isWebMode } from "../domain/webMode";
+import { cn } from "../lib/utils";
 
 const LazySettingsApplicationTab = lazy(() => import("./SettingsApplicationTab"));
 const LazySettingsAppearanceTab = lazy(() => import("./settings/tabs/SettingsAppearanceTab"));
@@ -77,6 +81,42 @@ const settingsTabTriggerClassName =
     "w-full justify-start gap-2 px-3 py-2 text-sm data-[state=active]:bg-background hover:bg-background/60 rounded-md transition-colors overflow-hidden";
 const settingsTabIconClassName = "shrink-0";
 const settingsTabLabelClassName = "min-w-0 truncate";
+
+const isCompactSettingsViewport = () =>
+    typeof window !== "undefined"
+    && typeof window.matchMedia === "function"
+    && window.matchMedia("(max-width: 767px)").matches;
+
+const SettingsNavTrigger: React.FC<{
+    value: string;
+    icon: React.ReactNode;
+    label: string;
+    collapsed: boolean;
+}> = ({ value, icon, label, collapsed }) => {
+    const trigger = (
+        <TabsTrigger
+            value={value}
+            aria-label={label}
+            className={cn(
+                settingsTabTriggerClassName,
+                "h-10",
+                collapsed && "justify-center px-0",
+            )}
+        >
+            {icon}
+            {!collapsed && <span className={settingsTabLabelClassName}>{label}</span>}
+        </TabsTrigger>
+    );
+
+    if (!collapsed) return trigger;
+
+    return (
+        <Tooltip>
+            <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+            <TooltipContent side="right">{label}</TooltipContent>
+        </Tooltip>
+    );
+};
 
 const SettingsTabLoading = ({ value }: { value: string }) => (
     <SettingsTabContent value={value}>
@@ -350,6 +390,11 @@ const SettingsPageContent: React.FC<{ settings: SettingsState; appLock?: AppLock
     });
     const [activeTab, setActiveTab] = useState("application");
     const [mountedTabs, setMountedTabs] = useState(() => new Set(["application"]));
+    const [sidebarCollapsed, setSidebarCollapsed] = useStoredBoolean(
+        STORAGE_KEY_SETTINGS_SIDEBAR_COLLAPSED,
+        isCompactSettingsViewport(),
+    );
+    const expandSidebar = useCallback(() => setSidebarCollapsed(false), [setSidebarCollapsed]);
     const { available: pluginRuntimeAvailable } = usePluginContributions();
     const nativeCommandWClosesSettings = isNativeCloseTabBound(settings.hotkeyScheme, settings.keyBindings, true);
 
@@ -397,6 +442,17 @@ const SettingsPageContent: React.FC<{ settings: SettingsState; appLock?: AppLock
     }, [activeTab]);
 
     useEffect(() => {
+        if (sidebarCollapsed || !isCompactSettingsViewport()) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                setSidebarCollapsed(true);
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [sidebarCollapsed, setSidebarCollapsed]);
+
+    useEffect(() => {
         if (!request) return;
         const requestedTab = isWebMode() && request.tab === "file-associations"
             ? "application"
@@ -430,11 +486,18 @@ const SettingsPageContent: React.FC<{ settings: SettingsState; appLock?: AppLock
         cancelSettingsFocus();
         clearFocus();
         setActiveTab(tab);
-    }, [clearFocus]);
+        if (isCompactSettingsViewport()) {
+            setSidebarCollapsed(true);
+        }
+    }, [clearFocus, setSidebarCollapsed]);
 
     const handleClose = useCallback(() => {
         closeSettingsWindow();
     }, [closeSettingsWindow]);
+
+    const sidebarToggleLabel = sidebarCollapsed
+        ? t("vault.sidebar.expand")
+        : t("vault.sidebar.collapse");
 
     return (
         <>
@@ -444,7 +507,7 @@ const SettingsPageContent: React.FC<{ settings: SettingsState; appLock?: AppLock
                     {isMac && <div className="h-6" />}
                 </div>
                 <div className="flex items-center justify-between px-4 py-2">
-                    <h1 className="text-lg font-semibold">{t("settings.title")}</h1>
+                    <h1 className="truncate text-lg font-semibold">{t("settings.title")}</h1>
                     {!isMac && (
                         // No tooltip: on Windows the primary-colored tooltip sits in a
                         // drag titlebar region, can stick open, and blocks the real X.
@@ -466,75 +529,121 @@ const SettingsPageContent: React.FC<{ settings: SettingsState; appLock?: AppLock
                 orientation="vertical"
                 className="flex-1 flex overflow-hidden"
             >
-                <div className="w-56 border-r border-border flex flex-col shrink-0 px-3 py-3">
-                    <SettingsSearchControl includePlugins={pluginRuntimeAvailable} />
-                    <TabsList className="flex flex-col h-auto bg-transparent gap-1 p-0 justify-start">
-                        <TabsTrigger
-                            value="application"
-                            className={settingsTabTriggerClassName}
-                        >
-                            <AppWindow size={14} className={settingsTabIconClassName} />
-                            <span className={settingsTabLabelClassName}>{t("settings.tab.application")}</span>
-                        </TabsTrigger>
-                        {pluginRuntimeAvailable && (
-                            <TabsTrigger value="plugins" className={settingsTabTriggerClassName}>
-                                <Puzzle size={14} className={settingsTabIconClassName} />
-                                <span className={settingsTabLabelClassName}>{t("settings.tab.plugins")}</span>
-                            </TabsTrigger>
+                {!sidebarCollapsed && (
+                    <div
+                        className="fixed inset-0 z-30 bg-black/50 md:hidden"
+                        aria-hidden="true"
+                        onClick={() => setSidebarCollapsed(true)}
+                    />
+                )}
+                <TooltipProvider delayDuration={100}>
+                    <div
+                        id="settings-sidebar"
+                        className={cn(
+                            "border-r border-border flex flex-col shrink-0 py-3 bg-background transition-[width] duration-200",
+                            sidebarCollapsed ? "w-14 px-1.5" : "w-56 px-3",
+                            !sidebarCollapsed
+                                && "max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:w-64 max-md:max-w-[85vw] max-md:shadow-xl",
                         )}
-                        <TabsTrigger
-                            value="appearance"
-                            className={settingsTabTriggerClassName}
+                    >
+                        <div
+                            className={cn(
+                                "mb-2 flex items-center",
+                                sidebarCollapsed ? "justify-center" : "justify-between gap-2",
+                            )}
                         >
-                            <Palette size={14} className={settingsTabIconClassName} />
-                            <span className={settingsTabLabelClassName}>{t("settings.tab.appearance")}</span>
-                        </TabsTrigger>
-                        <TabsTrigger
-                            value="terminal"
-                            className={settingsTabTriggerClassName}
-                        >
-                            <TerminalSquare size={14} className={settingsTabIconClassName} />
-                            <span className={settingsTabLabelClassName}>{t("settings.tab.terminal")}</span>
-                        </TabsTrigger>
-                        <TabsTrigger
-                            value="shortcuts"
-                            className={settingsTabTriggerClassName}
-                        >
-                            <Keyboard size={14} className={settingsTabIconClassName} />
-                            <span className={settingsTabLabelClassName}>{t("settings.tab.shortcuts")}</span>
-                        </TabsTrigger>
-                        {!isWebMode() && (
-                            <TabsTrigger
-                                value="file-associations"
-                                className={settingsTabTriggerClassName}
-                            >
-                                <FileType size={14} className={settingsTabIconClassName} />
-                                <span className={settingsTabLabelClassName}>{t("settings.tab.sftpFileAssociations")}</span>
-                            </TabsTrigger>
-                        )}
-                        <TabsTrigger
-                            value="ai"
-                            className={settingsTabTriggerClassName}
-                        >
-                            <Sparkles size={14} className={settingsTabIconClassName} />
-                            <span className={settingsTabLabelClassName}>{t("settings.tab.ai")}</span>
-                        </TabsTrigger>
-                        <TabsTrigger
-                            value="sync"
-                            className={settingsTabTriggerClassName}
-                        >
-                            <Cloud size={14} className={settingsTabIconClassName} />
-                            <span className={settingsTabLabelClassName}>{t("settings.tab.syncCloud")}</span>
-                        </TabsTrigger>
-                        <TabsTrigger
-                            value="system"
-                            className={settingsTabTriggerClassName}
-                        >
-                            <HardDrive size={14} className={settingsTabIconClassName} />
-                            <span className={settingsTabLabelClassName}>{t("settings.tab.system")}</span>
-                        </TabsTrigger>
-                    </TabsList>
-                </div>
+                            {!sidebarCollapsed && (
+                                <div className="flex min-w-0 items-center gap-2 px-1 text-sm font-semibold">
+                                    <Settings size={16} className="shrink-0" />
+                                    <span className="truncate">{t("common.settings")}</span>
+                                </div>
+                            )}
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSidebarCollapsed((current) => !current)}
+                                        aria-label={sidebarToggleLabel}
+                                        aria-expanded={!sidebarCollapsed}
+                                        aria-controls="settings-sidebar"
+                                        title={sidebarToggleLabel}
+                                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    >
+                                        {sidebarCollapsed
+                                            ? <PanelLeftOpen size={16} />
+                                            : <PanelLeftClose size={16} />}
+                                    </button>
+                                </TooltipTrigger>
+                                <TooltipContent side="right">{sidebarToggleLabel}</TooltipContent>
+                            </Tooltip>
+                        </div>
+                        <SettingsSearchControl
+                            includePlugins={pluginRuntimeAvailable}
+                            compact={sidebarCollapsed}
+                            onRequestExpand={expandSidebar}
+                        />
+                        <TabsList className="flex w-full flex-col h-auto bg-transparent gap-1 p-0 justify-start">
+                            <SettingsNavTrigger
+                                value="application"
+                                icon={<AppWindow size={14} className={settingsTabIconClassName} />}
+                                label={t("settings.tab.application")}
+                                collapsed={sidebarCollapsed}
+                            />
+                            {pluginRuntimeAvailable && (
+                                <SettingsNavTrigger
+                                    value="plugins"
+                                    icon={<Puzzle size={14} className={settingsTabIconClassName} />}
+                                    label={t("settings.tab.plugins")}
+                                    collapsed={sidebarCollapsed}
+                                />
+                            )}
+                            <SettingsNavTrigger
+                                value="appearance"
+                                icon={<Palette size={14} className={settingsTabIconClassName} />}
+                                label={t("settings.tab.appearance")}
+                                collapsed={sidebarCollapsed}
+                            />
+                            <SettingsNavTrigger
+                                value="terminal"
+                                icon={<TerminalSquare size={14} className={settingsTabIconClassName} />}
+                                label={t("settings.tab.terminal")}
+                                collapsed={sidebarCollapsed}
+                            />
+                            <SettingsNavTrigger
+                                value="shortcuts"
+                                icon={<Keyboard size={14} className={settingsTabIconClassName} />}
+                                label={t("settings.tab.shortcuts")}
+                                collapsed={sidebarCollapsed}
+                            />
+                            {!isWebMode() && (
+                                <SettingsNavTrigger
+                                    value="file-associations"
+                                    icon={<FileType size={14} className={settingsTabIconClassName} />}
+                                    label={t("settings.tab.sftpFileAssociations")}
+                                    collapsed={sidebarCollapsed}
+                                />
+                            )}
+                            <SettingsNavTrigger
+                                value="ai"
+                                icon={<Sparkles size={14} className={settingsTabIconClassName} />}
+                                label={t("settings.tab.ai")}
+                                collapsed={sidebarCollapsed}
+                            />
+                            <SettingsNavTrigger
+                                value="sync"
+                                icon={<Cloud size={14} className={settingsTabIconClassName} />}
+                                label={t("settings.tab.syncCloud")}
+                                collapsed={sidebarCollapsed}
+                            />
+                            <SettingsNavTrigger
+                                value="system"
+                                icon={<HardDrive size={14} className={settingsTabIconClassName} />}
+                                label={t("settings.tab.system")}
+                                collapsed={sidebarCollapsed}
+                            />
+                        </TabsList>
+                    </div>
+                </TooltipProvider>
 
                 {/* min-w-0: row flex item must shrink so long Agent paths truncate inside the pane. */}
                 <div className="flex-1 h-full flex flex-col min-h-0 min-w-0 bg-muted/10">

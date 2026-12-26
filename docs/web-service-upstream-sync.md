@@ -45,6 +45,9 @@ git diff --stat upstream/main..main
 - `web.html`, `web/main.tsx`: web entry points.
 - `scripts/build-web-preload.mjs`: builds the browser preload bundle.
 - `vite.config.ts`: adds the `web.html` entry and worker configuration.
+- The native Android WebView shell was extracted to a separate project and is
+  no longer part of this repository; it consumes the same login and `/ws`
+  protocol, so keep those contracts compatible.
 
 ### Web-mode runtime and packaging
 
@@ -106,7 +109,11 @@ reintroduce them without a product decision.
    `0.0.0`.
 6. `VirtualWebContents` must expose any WebContents methods that new upstream
    bridges start calling. `mainFrame` was added for this reason.
-7. New bridges should be registered through the normal bridge path so the web IPC
+7. WebSocket reconnection is scoped by login session and a client-generated
+   `clientId`. Keep the server grace period (`NETCATTY_WEB_RECONNECT_GRACE_MS`)
+   and the browser's reconnect loop together; do not restore the old
+   dispose-on-close behavior for resumable clients.
+8. New bridges should be registered through the normal bridge path so the web IPC
    registry can expose them. Verify sender validation and auth for every new IPC.
 ## Upstream sync procedure
 

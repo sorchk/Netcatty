@@ -14,6 +14,10 @@ const {
 const HEARTBEAT_INTERVAL_MS = 30 * 1000;
 const MAX_PAYLOAD_BYTES = 64 * 1024 * 1024;
 const MAX_LOGIN_BODY_BYTES = 16 * 1024;
+const DEFAULT_RECONNECT_GRACE_MS = 5 * 60 * 1000;
+const MAX_RECONNECT_QUEUE_FRAMES = 2048;
+const MAX_RECONNECT_QUEUE_BYTES = 4 * 1024 * 1024;
+const CLIENT_ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
 
 function escapeHtml(value) {
   return String(value)
@@ -126,6 +130,25 @@ function decodeArgs(encoded) {
   return Array.isArray(decoded) ? decoded : [decoded];
 }
 
+function parseClientId(rawUrl) {
+  try {
+    const url = new URL(rawUrl || "/", "http://localhost");
+    const value = url.searchParams.get("clientId");
+    return typeof value === "string" && CLIENT_ID_PATTERN.test(value)
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeReconnectGraceMs(value) {
+  if (value === undefined) return DEFAULT_RECONNECT_GRACE_MS;
+  const number = Number(value);
+  if (!Number.isFinite(number)) return DEFAULT_RECONNECT_GRACE_MS;
+  return Math.max(0, Math.floor(number));
+}
+
 function makeEvent(vc) {
   return {
     sender: vc,
@@ -180,12 +203,14 @@ function createWebServer({
   token,
   registry,
   sessionTtlMs,
+  reconnectGraceMs,
   logger = console,
   onClientCreated,
   onClientDestroyed,
 } = {}) {
   const auth = createAuth({ token, ttlMs: sessionTtlMs });
   const handleStatic = createStaticHandler({ staticDir });
+  const graceMs = normalizeReconnectGraceMs(reconnectGraceMs);
   const wss = new WebSocketServer({
     noServer: true,
     maxPayload: MAX_PAYLOAD_BYTES,
@@ -193,6 +218,7 @@ function createWebServer({
 
   const clients = new Set();
   const clientDisposers = new Map();
+  const resumableClients = new Map();
 
   let nextClientId = 1_000_000;
   let boundPort = port;
@@ -207,33 +233,68 @@ function createWebServer({
     }
   }
 
-  function sendFrame(ws, frame) {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    try {
-      ws.send(JSON.stringify(frame));
-    } catch (error) {
-      logError("[Web] failed to send frame:", error);
+  function enqueueFrame(entry, data) {
+    entry.pendingFrames.push(data);
+    entry.pendingBytes += data.length;
+    while (
+      entry.pendingFrames.length > MAX_RECONNECT_QUEUE_FRAMES ||
+      entry.pendingBytes > MAX_RECONNECT_QUEUE_BYTES
+    ) {
+      const dropped = entry.pendingFrames.shift();
+      if (dropped === undefined) break;
+      entry.pendingBytes -= dropped.length;
     }
   }
 
-  function sendEvent(ws, channel, args) {
+  function flushEntryQueue(entry) {
+    const ws = entry.ws;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    while (entry.pendingFrames.length > 0) {
+      const data = entry.pendingFrames[0];
+      try {
+        ws.send(data);
+      } catch (error) {
+        logError("[Web] failed to send queued frame:", error);
+        return;
+      }
+      entry.pendingFrames.shift();
+      entry.pendingBytes -= data.length;
+    }
+  }
+
+  function sendEntryFrame(entry, frame) {
+    if (!entry || entry.disposed) return;
+    const data = JSON.stringify(frame);
+    const ws = entry.ws;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try {
+        ws.send(data);
+        return;
+      } catch (error) {
+        logError("[Web] failed to send frame:", error);
+      }
+    }
+    if (entry.resumable) enqueueFrame(entry, data);
+  }
+
+  function sendEvent(entry, channel, args) {
     if (channel === "port-message") {
       const info = args && typeof args === "object" ? args : {};
-      sendFrame(ws, {
+      sendEntryFrame(entry, {
         type: "port-message",
         portId: info.portId,
         data: info.data,
       });
       return;
     }
-    sendFrame(ws, {
+    sendEntryFrame(entry, {
       type: "event",
       channel,
       args: encodeValue(args),
     });
   }
 
-  function handleMessage(ws, vc, data, isBinary) {
+  function handleMessage(entry, data, isBinary) {
     if (isBinary) return;
     let frame;
     try {
@@ -245,6 +306,7 @@ function createWebServer({
     if (!isProtocolFrame(frame)) return;
 
     try {
+      const vc = entry.vc;
       switch (frame.type) {
         case "rpc": {
           const event = makeEvent(vc);
@@ -257,7 +319,7 @@ function createWebServer({
                 try {
                   encoded = encodeValue(result);
                 } catch (error) {
-                  sendFrame(ws, {
+                  sendEntryFrame(entry, {
                     type: "rpc-reply",
                     id: frame.id,
                     ok: false,
@@ -265,7 +327,7 @@ function createWebServer({
                   });
                   return;
                 }
-                sendFrame(ws, {
+                sendEntryFrame(entry, {
                   type: "rpc-reply",
                   id: frame.id,
                   ok: true,
@@ -273,7 +335,7 @@ function createWebServer({
                 });
               },
               (error) => {
-                sendFrame(ws, {
+                sendEntryFrame(entry, {
                   type: "rpc-reply",
                   id: frame.id,
                   ok: false,
@@ -302,20 +364,54 @@ function createWebServer({
     }
   }
 
-  function onConnection(ws, req) {
-    const hostHeader =
-      (req && req.headers && req.headers.host) ||
-      `${formatHostForUrl(host)}:${boundPort}`;
-    const origin = `http://${hostHeader}`;
-    const url = `${origin}/`;
+  function disposeEntry(entry) {
+    if (!entry || entry.disposed) return;
+    entry.disposed = true;
+    if (entry.graceTimer) {
+      clearTimeout(entry.graceTimer);
+      entry.graceTimer = null;
+    }
+    if (entry.clientId && resumableClients.get(entry.clientId) === entry) {
+      resumableClients.delete(entry.clientId);
+    }
+    const vc = entry.vc;
+    if (!vc) return;
+    clientDisposers.delete(vc);
+    clients.delete(vc);
+    try {
+      vc.destroy();
+    } catch (error) {
+      logError("[Web] failed to destroy client:", error);
+    }
+    if (typeof onClientDestroyed === "function") {
+      try {
+        onClientDestroyed(vc);
+      } catch (error) {
+        logError("[Web] onClientDestroyed callback failed:", error);
+      }
+    }
+  }
 
+  function createClientEntry({ clientId, sessionId, origin, url }) {
+    const entry = {
+      clientId,
+      sessionId,
+      resumable: Boolean(clientId),
+      vc: null,
+      ws: null,
+      generation: 0,
+      graceTimer: null,
+      pendingFrames: [],
+      pendingBytes: 0,
+      disposed: false,
+    };
     const vc = createVirtualWebContents({
       id: (nextClientId += 1),
       url,
       origin,
-      sendEvent: (channel, args) => sendEvent(ws, channel, args),
+      sendEvent: (channel, args) => sendEvent(entry, channel, args),
       openPort: (info) => {
-        sendFrame(ws, {
+        sendEntryFrame(entry, {
           type: "port-open",
           portId: info.portId,
           channel: info.channel,
@@ -323,40 +419,67 @@ function createWebServer({
         });
       },
       closePort: (portId) => {
-        sendFrame(ws, { type: "port-close", portId });
+        sendEntryFrame(entry, { type: "port-close", portId });
       },
     });
-
-    let disposed = false;
-    function dispose() {
-      if (disposed) return;
-      disposed = true;
-      clientDisposers.delete(vc);
-      clients.delete(vc);
-      try {
-        vc.destroy();
-      } catch (error) {
-        logError("[Web] failed to destroy client:", error);
-      }
-      if (typeof onClientDestroyed === "function") {
-        try {
-          onClientDestroyed(vc);
-        } catch (error) {
-          logError("[Web] onClientDestroyed callback failed:", error);
-        }
-      }
-    }
-
-    clientDisposers.set(vc, dispose);
+    entry.vc = vc;
+    clientDisposers.set(vc, () => disposeEntry(entry));
     clients.add(vc);
+    if (entry.resumable) {
+      resumableClients.set(clientId, entry);
+    }
+    return entry;
+  }
+
+  function armGrace(entry) {
+    if (entry.disposed) return;
+    if (!entry.resumable || graceMs === 0) {
+      disposeEntry(entry);
+      return;
+    }
+    if (entry.graceTimer) clearTimeout(entry.graceTimer);
+    entry.graceTimer = setTimeout(() => {
+      entry.graceTimer = null;
+      if (!entry.disposed && !entry.ws) {
+        disposeEntry(entry);
+      }
+    }, graceMs);
+    if (typeof entry.graceTimer.unref === "function") {
+      entry.graceTimer.unref();
+    }
+  }
+
+  function bindSocket(entry, ws) {
+    if (!entry || entry.disposed) {
+      try {
+        ws.close();
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    const previousWs = entry.ws;
+    if (entry.graceTimer) {
+      clearTimeout(entry.graceTimer);
+      entry.graceTimer = null;
+    }
+    const generation = ++entry.generation;
+    entry.ws = ws;
+    const isCurrent = () =>
+      !entry.disposed && entry.ws === ws && entry.generation === generation;
 
     ws.isAlive = true;
     ws.on("pong", () => {
-      ws.isAlive = true;
+      if (isCurrent()) ws.isAlive = true;
     });
-    ws.on("close", dispose);
+    ws.on("close", () => {
+      if (!isCurrent()) return;
+      entry.ws = null;
+      entry.generation += 1;
+      armGrace(entry);
+    });
     ws.on("error", () => {
-      dispose();
+      if (!isCurrent()) return;
       try {
         ws.terminate();
       } catch {
@@ -364,16 +487,53 @@ function createWebServer({
       }
     });
     ws.on("message", (data, isBinary) => {
-      handleMessage(ws, vc, data, isBinary);
+      if (!isCurrent()) return;
+      handleMessage(entry, data, isBinary);
     });
-
-    if (typeof onClientCreated === "function") {
+    if (previousWs && previousWs !== ws) {
       try {
-        onClientCreated(vc);
-      } catch (error) {
-        logError("[Web] onClientCreated callback failed:", error);
+        previousWs.terminate();
+      } catch {
+        // ignore
       }
     }
+    flushEntryQueue(entry);
+  }
+
+  function onConnection(ws, req, sessionId, clientId) {
+    const hostHeader =
+      (req && req.headers && req.headers.host) ||
+      `${formatHostForUrl(host)}:${boundPort}`;
+    const origin = `http://${hostHeader}`;
+    const url = `${origin}/`;
+
+    let entry = null;
+    if (clientId) {
+      const existing = resumableClients.get(clientId);
+      if (existing && !existing.disposed) {
+        if (existing.sessionId !== sessionId) {
+          try {
+            ws.close(1008, "Session mismatch");
+          } catch {
+            // ignore
+          }
+          return;
+        }
+        entry = existing;
+      }
+    }
+
+    if (!entry) {
+      entry = createClientEntry({ clientId, sessionId, origin, url });
+      if (typeof onClientCreated === "function") {
+        try {
+          onClientCreated(entry.vc);
+        } catch (error) {
+          logError("[Web] onClientCreated callback failed:", error);
+        }
+      }
+    }
+    bindSocket(entry, ws);
   }
 
   async function handleLogin(req, res) {
@@ -493,13 +653,23 @@ function createWebServer({
       }
     }
 
-    if (!auth.getSession(req.headers.cookie)) {
+    const sessionId = auth.getSession(req.headers.cookie);
+    if (!sessionId) {
       rejectUpgrade(socket, 401, "Unauthorized");
       return;
     }
 
+    const clientId = parseClientId(rawUrl);
+    if (clientId) {
+      const existing = resumableClients.get(clientId);
+      if (existing && !existing.disposed && existing.sessionId !== sessionId) {
+        rejectUpgrade(socket, 403, "Forbidden");
+        return;
+      }
+    }
+
     wss.handleUpgrade(req, socket, head, (ws) => {
-      onConnection(ws, req);
+      onConnection(ws, req, sessionId, clientId);
     });
   });
 

@@ -119,6 +119,7 @@ persistent background service.
 | `NETCATTY_WEB_TOKEN` | unset | Access token. When non-empty it takes precedence over `NETCATTY_WEB_TOKEN_FILE`. |
 | `NETCATTY_WEB_TOKEN_FILE` | unset | Path to a file containing the access token. The file is read and trimmed at startup; an empty file aborts startup. Used only when `NETCATTY_WEB_TOKEN` is unset or empty. |
 | `NETCATTY_WEB_STATIC_DIR` | `<repo>/dist` | Directory containing the built browser UI (`web.html` and assets). |
+| `NETCATTY_WEB_RECONNECT_GRACE_MS` | `300000` | How long a disconnected browser client keeps its virtual renderer and SSH/SFTP sessions for a WebSocket reconnect. Set to `0` to dispose immediately on disconnect. |
 | `NETCATTY_WEB_REQUIRE_ENCRYPTION` | unset | Set to `1` to refuse to start when Electron `safeStorage` encryption is unavailable. Without it, a warning is printed and credentials fall back to `basic_text`. |
 | `NETCATTY_APP_VERSION` | unset | Override the version shown in Settings (and reported to plugins); normally derived from the stamped `package.json` or nearest git tag. |
 
@@ -154,20 +155,32 @@ unprivileged user with the sandbox enabled.
 - `/ws` accepts a WebSocket upgrade only with a valid session cookie. If the
   browser sends an `Origin` header, it must match `http://<Host>` or
   `https://<Host>`; a mismatch returns `403`. The reverse proxy must preserve
-  the browser's `Host` header and set `X-Forwarded-Proto`.
+  the browser's `Host` header and set `X-Forwarded-Proto`. The Web UI adds an
+  optional `clientId` query parameter to the WebSocket URL; a reconnect with
+  the same id and the same login session reattaches to the existing virtual
+  renderer. A different login session using that id is rejected with `403`.
 - The server pings every WebSocket client every 30 seconds and terminates a
   connection that does not answer with a pong. A dead connection is detected
   on the next ping tick, so it is dropped within about 30-60 seconds.
 
 ## Session lifecycle
 
-Each browser tab opens one WebSocket connection. Closing the tab (or refreshing
-the page) closes that WebSocket, destroys the tab's virtual renderer and ends
-the SSH/SFTP/port-forward sessions owned by that tab. Other tabs keep their own
-sessions. Refreshing keeps the login cookie, so you stay signed in, but the
-previous tab's sessions are gone: reconnect or reopen them. There is no session
-restore across refreshes. The server process keeps running when the last tab
-closes.
+Each browser tab opens one WebSocket connection. The Web UI generates an
+in-memory client id and connects to `/ws?clientId=<id>`. When that connection
+drops, it reconnects with the same id and backs off from 500 ms up to 10 s,
+keeping the virtual renderer, pending RPC replies and owned SSH/SFTP/port
+forward sessions on the server for the grace period (default 5 minutes). Events
+and replies produced while disconnected are queued (bounded) and delivered
+after the reconnect. If the connection does not return before the grace period
+ends, the tab's virtual renderer is destroyed and its sessions end.
+
+Refreshing the page creates a new client id and a new virtual renderer, so the
+previous tab's sessions are not restored in the refreshed UI; the old renderer
+is cleaned up after the grace period. Other tabs keep their own sessions. There
+is no session restore across refreshes or server restarts. The server process
+keeps running when the last tab closes. The Android WebView shell has been
+extracted to a separate project; an Android WebView client can use a
+foreground service to keep the connection alive while backgrounded.
 
 ## Reverse proxy
 
@@ -294,7 +307,9 @@ Web mode reuses the desktop application and degrades desktop-only features:
   origin you use, as in the desktop renderer, so a different browser or origin
   has its own vault. Sensitive vault fields are encrypted through the server's
   Electron `safeStorage` when it is available.
-- No session restore: refreshing a tab ends that tab's sessions.
+- No session restore across page refresh or server restart: a refreshed tab
+  starts a new client session, and the previous session ends after the
+  reconnect grace period.
 - This is the desktop application run as a service for one operator, not a
   multi-user server. There is no per-user isolation; every connected browser
   shares the same server process and broadcast events.

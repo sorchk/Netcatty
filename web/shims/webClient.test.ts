@@ -268,3 +268,70 @@ test("closing the socket rejects pending invokes", async () => {
     return true;
   });
 });
+
+test("reconnect creates a new socket and keeps pending invokes and queued frames", async () => {
+  const first = new FakeSocket();
+  const sockets: FakeSocket[] = [];
+  const client = createWebClient(first, {
+    reconnect: true,
+    createSocket: () => {
+      const next = new FakeSocket();
+      sockets.push(next);
+      return next;
+    },
+    reconnectDelayMs: 1,
+    maxReconnectDelayMs: 5,
+    reconnectGraceMs: 1000,
+  });
+  first.open();
+
+  const pending = client.invoke("test:keep");
+  assert.equal(first.sent.length, 1);
+
+  first.emit("close", {});
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(sockets.length, 1);
+  const second = sockets[0];
+
+  const queued = client.invoke("test:queued");
+  assert.equal(second.sent.length, 0);
+  second.open();
+  assert.equal(second.sent.length, 1);
+  assert.equal(second.sent[0].channel, "test:queued");
+
+  second.receive({ type: "rpc-reply", id: 1, ok: true, result: "kept" });
+  second.receive({ type: "rpc-reply", id: 2, ok: true, result: "queued" });
+  assert.equal(await pending, "kept");
+  assert.equal(await queued, "queued");
+  client.close();
+});
+
+test("reconnect gives up after the grace window and rejects pending invokes", async () => {
+  const first = new FakeSocket();
+  const sockets: FakeSocket[] = [];
+  const client = createWebClient(first, {
+    reconnect: true,
+    createSocket: () => {
+      const next = new FakeSocket();
+      sockets.push(next);
+      return next;
+    },
+    reconnectDelayMs: 2,
+    maxReconnectDelayMs: 5,
+    reconnectGraceMs: 30,
+  });
+  first.open();
+
+  const pending = client.invoke("test:never");
+  first.emit("close", {});
+
+  await assert.rejects(pending, (error: Error) => {
+    assert.equal(error.message, "Netcatty web connection closed");
+    return true;
+  });
+  assert.ok(sockets.length >= 1);
+  await assert.rejects(client.invoke("test:after-window"), (error: Error) => {
+    assert.equal(error.message, "Netcatty web connection closed");
+    return true;
+  });
+});

@@ -262,13 +262,13 @@ export const SettingsTabContent: React.FC<{
   value: string;
   children: React.ReactNode;
 }> = ({ value, children }) => (
-  <TabsContent value={value} className="flex-1 m-0 h-full overflow-hidden">
+  <TabsContent value={value} className="flex-1 m-0 min-h-0 overflow-hidden">
     {/* data-settings-scroll-pane: search jump scrolls only this pane, not the window */}
     <div
       data-settings-scroll-pane
       className="h-full overflow-y-auto overflow-x-hidden"
     >
-      <div className="p-6 space-y-6">{children}</div>
+      <div className="p-4 space-y-6 md:p-6">{children}</div>
     </div>
   </TabsContent>
 );

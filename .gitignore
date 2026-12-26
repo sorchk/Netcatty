@@ -55,6 +55,8 @@
 !.github/**
 !application/
 !application/**
+!android/
+!android/**
 !build/
 !build/**
 !components/
@@ -126,6 +128,10 @@ public/web-preload.js
 /release
 /out
 /public/monaco
+/android/.gradle/
+/android/.idea/
+/android/**/build/
+/android/local.properties
 
 # Editor directories and files
 .vscode/

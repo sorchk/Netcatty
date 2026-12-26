@@ -610,6 +610,87 @@ test("destroying a client with open ports while the socket is closing does not t
   assert.deepEqual(logs.filter((entry) => entry[0] === "error"), []);
 });
 
+test("a clientId keeps the virtual client alive during the reconnect grace period", async (t) => {
+  const { base, port, server, destroyed } = await setup(t, {
+    reconnectGraceMs: 100,
+  });
+  const { cookie } = await login(base);
+  const { ws } = await openClient(port, {
+    cookie,
+    requestPath: "/ws?clientId=resumable-client-1",
+  });
+  await waitFor(() => server.getClients().length === 1);
+  const vc = server.getClients()[0];
+
+  ws.close();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+
+  assert.equal(server.getClients().length, 1);
+  assert.equal(destroyed.length, 0);
+  assert.equal(vc.isDestroyed(), false);
+
+  await waitFor(() => destroyed.length === 1);
+  assert.equal(destroyed[0], vc);
+  assert.equal(vc.isDestroyed(), true);
+  assert.equal(server.getClients().length, 0);
+});
+
+test("reconnecting with the same clientId resumes the same client and flushes queued events", async (t) => {
+  const { base, port, server, created, destroyed } = await setup(t, {
+    reconnectGraceMs: 200,
+  });
+  const { cookie } = await login(base);
+  const first = await openClient(port, {
+    cookie,
+    requestPath: "/ws?clientId=resumable-client-2",
+  });
+  await waitFor(() => server.getClients().length === 1);
+  const vc = server.getClients()[0];
+  const vcId = vc.id;
+
+  first.ws.close();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  server.broadcast("netcatty:event", ["queued-during-gap"]);
+
+  const second = await openClient(port, {
+    cookie,
+    requestPath: "/ws?clientId=resumable-client-2",
+  });
+  const frame = await second.queue.next((candidate) => candidate.type === "event");
+
+  assert.equal(frame.channel, "netcatty:event");
+  assert.deepEqual(decodeValue(frame.args), ["queued-during-gap"]);
+  assert.equal(created.length, 1);
+  assert.equal(destroyed.length, 0);
+  assert.equal(server.getClients().length, 1);
+  assert.equal(server.getClients()[0], vc);
+  assert.equal(server.getClients()[0].id, vcId);
+
+  second.ws.close();
+});
+
+test("reconnecting with the same clientId from another login session is rejected", async (t) => {
+  const { base, port, server } = await setup(t, { reconnectGraceMs: 200 });
+  const { cookie: firstCookie } = await login(base);
+  const { cookie: secondCookie } = await login(base);
+  const { ws } = await openClient(port, {
+    cookie: firstCookie,
+    requestPath: "/ws?clientId=resumable-client-3",
+  });
+  await waitFor(() => server.getClients().length === 1);
+
+  ws.close();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+
+  assert.equal(
+    await expectUpgradeRejected(port, {
+      cookie: secondCookie,
+      requestPath: "/ws?clientId=resumable-client-3",
+    }),
+    403,
+  );
+});
+
 test("start resolves host, port and url and stop closes the server", async (t) => {
   const { server, info, port } = await setup(t);
 
