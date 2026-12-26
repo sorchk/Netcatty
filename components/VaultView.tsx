@@ -218,6 +218,36 @@ const VAULT_SIDEBAR_MIN_WIDTH = 56;
 const VAULT_SIDEBAR_DEFAULT_WIDTH = 208;
 const VAULT_SIDEBAR_MAX_WIDTH = 320;
 const VAULT_SIDEBAR_LABEL_THRESHOLD = 132;
+const COMPACT_VIEWPORT_MEDIA_QUERY = "(max-width: 767px)";
+
+const isCompactViewport = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia(COMPACT_VIEWPORT_MEDIA_QUERY).matches;
+
+const useCompactViewport = () => {
+  const [compactViewport, setCompactViewport] = useState(isCompactViewport);
+
+  useEffect(() => {
+    if (
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function"
+    ) {
+      return;
+    }
+    const mediaQuery = window.matchMedia(COMPACT_VIEWPORT_MEDIA_QUERY);
+    const handleChange = () => setCompactViewport(mediaQuery.matches);
+    handleChange();
+    if (typeof mediaQuery.addEventListener === "function") {
+      mediaQuery.addEventListener("change", handleChange);
+      return () => mediaQuery.removeEventListener("change", handleChange);
+    }
+    mediaQuery.addListener(handleChange);
+    return () => mediaQuery.removeListener(handleChange);
+  }, []);
+
+  return compactViewport;
+};
 
 const isSortMode = (value: string): value is SortMode =>
   value === "manual" ||
@@ -398,6 +428,8 @@ const VaultViewInner: React.FC<VaultViewProps> = ({
   const hostsRef = useRef(hosts);
   hostsRef.current = hosts;
   const [currentSection, setCurrentSection] = useState<VaultSection>("hosts");
+  const compactViewport = useCompactViewport();
+  const [compactSidebarExpanded, setCompactSidebarExpanded] = useState(false);
   const pluginVault = usePluginVaultPages({ locale, section: currentSection, select: setCurrentSection });
   const activePluginNavIds = useMemo(
     () => pluginVault.pages.map((page) => page.key),
@@ -434,8 +466,11 @@ const VaultViewInner: React.FC<VaultViewProps> = ({
       if (id === "hosts") {
         setSelectedGroupPath(null);
       }
+      if (compactViewport) {
+        setCompactSidebarExpanded(false);
+      }
     },
-    [],
+    [compactViewport],
   );
 
   const handleHideVaultNavItem = useCallback(
@@ -494,9 +529,25 @@ const VaultViewInner: React.FC<VaultViewProps> = ({
       max: VAULT_SIDEBAR_MAX_WIDTH,
     },
   );
-  const sidebarCollapsed = sidebarWidth < VAULT_SIDEBAR_LABEL_THRESHOLD;
+  const sidebarCollapsed = compactViewport
+    ? !compactSidebarExpanded
+    : sidebarWidth < VAULT_SIDEBAR_LABEL_THRESHOLD;
+  const effectiveSidebarWidth = compactViewport
+    ? compactSidebarExpanded
+      ? Math.max(sidebarWidth, VAULT_SIDEBAR_DEFAULT_WIDTH)
+      : VAULT_SIDEBAR_MIN_WIDTH
+    : sidebarWidth;
+  useEffect(() => {
+    if (!compactViewport) {
+      setCompactSidebarExpanded(false);
+    }
+  }, [compactViewport]);
   const setSidebarCollapsed = useCallback(
     (nextCollapsed: boolean) => {
+      if (compactViewport) {
+        setCompactSidebarExpanded(!nextCollapsed);
+        return;
+      }
       const nextWidth = nextCollapsed
         ? VAULT_SIDEBAR_MIN_WIDTH
         : VAULT_SIDEBAR_DEFAULT_WIDTH;
@@ -504,7 +555,12 @@ const VaultViewInner: React.FC<VaultViewProps> = ({
       persistSidebarWidth(nextWidth);
       setStoredSidebarCollapsed(nextCollapsed);
     },
-    [persistSidebarWidth, setSidebarWidth, setStoredSidebarCollapsed],
+    [
+      compactViewport,
+      persistSidebarWidth,
+      setSidebarWidth,
+      setStoredSidebarCollapsed,
+    ],
   );
   const handleSidebarWidthCommit = useCallback(
     (nextWidth: number) => {
@@ -1865,7 +1921,7 @@ const VaultViewInner: React.FC<VaultViewProps> = ({
           showRecentHosts,
           hostClickBehavior,
           sidebarCollapsed,
-          sidebarWidth,
+          sidebarWidth: effectiveSidebarWidth,
           snippetPackages,
           snippets,
           SnippetsManager,

@@ -1497,7 +1497,7 @@ const SnippetsManager: React.FC<SnippetsManagerProps> = ({
               onChange={(e) => setSearch(e.target.value)}
               className={cn(
                 'shrink-0',
-                hasSnippetsSidePanel ? 'w-[140px] min-w-[120px]' : 'w-64',
+                hasSnippetsSidePanel ? 'w-[140px] min-w-[120px]' : 'w-40 min-w-0 md:w-64',
               )}
             />
             <div className={snippetsHeaderActionsWrapClass}>

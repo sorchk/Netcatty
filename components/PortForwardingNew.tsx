@@ -835,7 +835,7 @@ const PortForwarding: React.FC<PortForwardingProps> = ({
           <div className="ml-auto flex flex-wrap items-center gap-2 min-w-0 flex-shrink">
             <VaultHeaderSearch
               placeholder={t("common.searchPlaceholder")}
-              className="flex-shrink w-64"
+              className="flex-shrink w-40 min-w-0 md:w-64"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />

@@ -4,6 +4,7 @@ import { cn } from '../../lib/utils';
 import { localStorageAdapter } from '@/infrastructure/persistence/localStorageAdapter';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
 import { ScrollArea } from './scroll-area';
+import { useCompactViewport } from './use-compact-viewport';
 
 export const DEFAULT_ASIDE_INLINE_WIDTH_PX = 380;
 const MIN_ASIDE_INLINE_WIDTH_PX = 320;
@@ -231,6 +232,12 @@ export const AsidePanel: React.FC<AsidePanelProps> = ({
     dataSection,
 }) => {
     const fallbackWidthPx = parseInlineWidthPx(width);
+    const compactViewport = useCompactViewport();
+    // Inline panels split the workspace with a fixed-width column. On compact
+    // (phone) viewports that column leaves no room for the page underneath, so
+    // reuse the full-width overlay behavior of ordinary overlay panels.
+    const compactOverlay = compactViewport && layout === 'inline';
+    const effectiveLayout: AsidePanelLayout = compactOverlay ? 'overlay' : layout;
     const [panelWidthPx, setPanelWidthPx] = useState(() =>
         resizable ? readPersistedAsideWidth(persistWidthStorageKey, fallbackWidthPx) : fallbackWidthPx,
     );
@@ -240,18 +247,25 @@ export const AsidePanel: React.FC<AsidePanelProps> = ({
     const effectivePanelWidthPx = resizable ? panelWidthPx : fallbackWidthPx;
     // Only containers opting into this constraint limit the rendered width.
     // Keep the animation's final minimum on the same cap as its width.
-    const renderedWidth = resizable && layout === 'inline'
-        ? `min(${effectivePanelWidthPx}px, var(--aside-inline-max-width, ${effectivePanelWidthPx}px))`
-        : `${effectivePanelWidthPx}px`;
+    const renderedWidth = compactOverlay
+        ? '100%'
+        : resizable && effectiveLayout === 'inline'
+            ? `min(${effectivePanelWidthPx}px, var(--aside-inline-max-width, ${effectivePanelWidthPx}px))`
+            : `${effectivePanelWidthPx}px`;
     // Resizable panels always use pixel width so overlay and inline share the same drag path.
-    const usesPixelWidth = resizable || layout === 'inline';
+    const usesPixelWidth = resizable || effectiveLayout === 'inline';
 
-    const panelStyle = usesPixelWidth
+    const panelStyle = compactOverlay
         ? ({
+            width: '100%',
+            ['--aside-inline-width' as string]: '100%',
+        } as React.CSSProperties)
+        : usesPixelWidth
+            ? ({
             width: renderedWidth,
             ['--aside-inline-width' as string]: renderedWidth,
         } as React.CSSProperties)
-        : undefined;
+            : undefined;
 
     const handleResizeStart = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
         if (!resizable) return;
@@ -261,7 +275,7 @@ export const AsidePanel: React.FC<AsidePanelProps> = ({
         resizeCleanupRef.current?.();
 
         const startX = event.clientX;
-        const startWidth = layout === 'inline'
+        const startWidth = effectiveLayout === 'inline'
             ? event.currentTarget.parentElement?.getBoundingClientRect().width || panelWidthPx
             : panelWidthPx;
         const previousCursor = document.body.style.cursor;
@@ -327,16 +341,17 @@ export const AsidePanel: React.FC<AsidePanelProps> = ({
         window.addEventListener('pointermove', handlePointerMove);
         window.addEventListener('pointerup', handlePointerUp);
         window.addEventListener('pointercancel', cleanup);
-    }, [layout, panelWidthPx, persistWidthStorageKey, resizable]);
+    }, [effectiveLayout, panelWidthPx, persistWidthStorageKey, resizable]);
 
     if (!open) return null;
 
     return (
         <div className={cn(
-            layout === 'inline'
+            effectiveLayout === 'inline'
                 ? "relative split-panel-enter shrink-0 h-full min-h-0 max-w-full border-l border-border/60 bg-background flex flex-col app-no-drag overflow-hidden shadow-[-16px_0_32px_hsl(var(--foreground)/0.08)]"
                 : "absolute right-0 top-0 bottom-0 max-w-full border-l border-border/60 bg-background z-30 flex flex-col app-no-drag overflow-hidden",
-            layout === 'overlay' && !usesPixelWidth && width,
+            effectiveLayout === 'overlay' && !usesPixelWidth && !compactOverlay && width,
+            compactOverlay && 'left-0 z-40',
             isResizing && 'transition-none',
             className,
         )}
@@ -344,8 +359,8 @@ export const AsidePanel: React.FC<AsidePanelProps> = ({
         data-section={dataSection}
         // Overlay panels float above content; native views (host browser)
         // must yield where they overlap instead of drawing over the panel.
-        data-native-view-occluder={layout === 'overlay' ? '' : undefined}>
-            {resizable ? (
+        data-native-view-occluder={effectiveLayout === 'overlay' ? '' : undefined}>
+            {resizable && !compactOverlay ? (
                 <div
                     role="separator"
                     aria-orientation="vertical"

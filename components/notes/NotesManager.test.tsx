@@ -456,7 +456,7 @@ test("NotesManager can re-open the same sidebar note when the request id changes
   const source = readFileSync(new URL("./NotesManager.tsx", import.meta.url), "utf8");
 
   assert.match(source, /openNoteRequestId\?: number \| null/);
-  assert.match(source, /\[isSidebarMode, onOpenNoteIdHandled, openNoteId, openNoteRequestId, sortedNotes\]/);
-  assert.match(source, /if \(isSidebarMode && overlayNoteView\)/);
-  assert.match(source, /\[isSidebarMode, overlayNoteView\]/);
+  assert.match(source, /\[overlayLayout, onOpenNoteIdHandled, openNoteId, openNoteRequestId, sortedNotes\]/);
+  assert.match(source, /if \(overlayLayout && overlayNoteView\)/);
+  assert.match(source, /\[overlayLayout, overlayNoteView\]/);
 });

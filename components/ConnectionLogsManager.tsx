@@ -139,11 +139,11 @@ const LogItem = memo<LogItemProps>(({ log, onToggleSaved, onDelete, onClick }) =
 
     return (
         <div
-            className="group flex items-center gap-4 px-4 py-3 hover:bg-secondary/60 transition-colors border-b border-border/30 last:border-b-0 cursor-pointer"
+            className="group flex flex-col gap-2 px-4 py-3 hover:bg-secondary/60 transition-colors border-b border-border/30 last:border-b-0 cursor-pointer sm:flex-row sm:items-center sm:gap-4"
             onClick={onClick}
         >
             {/* Date column */}
-            <div className="w-32 shrink-0">
+            <div className="w-auto shrink-0 sm:w-32">
                 <div className="text-sm font-medium">{formatDate(log.startTime, resolvedLocale)}</div>
                 <div className="text-xs text-muted-foreground">
                     {formatTimeRange(log.startTime, log.endTime, resolvedLocale, t("logs.ongoing"))}
@@ -151,7 +151,7 @@ const LogItem = memo<LogItemProps>(({ log, onToggleSaved, onDelete, onClick }) =
             </div>
 
             {/* User column */}
-            <div className="flex items-center gap-2 w-56 shrink-0">
+            <div className="flex min-w-0 w-full items-center gap-2 shrink-0 sm:w-56">
                 <div className="h-9 w-9 rounded-xl bg-emerald-600 text-white dark:bg-emerald-400 dark:text-slate-950 flex items-center justify-center shrink-0">
                     <CircleUserRound size={18} strokeWidth={2.25} />
                 </div>
@@ -162,7 +162,7 @@ const LogItem = memo<LogItemProps>(({ log, onToggleSaved, onDelete, onClick }) =
             </div>
 
             {/* Host column */}
-            <div className="flex items-center gap-2 flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-1 w-full min-w-0 sm:w-auto">
                 {hasPersistedHostIcon ? (
                     <DistroAvatar
                         host={{
@@ -232,7 +232,7 @@ const LogItem = memo<LogItemProps>(({ log, onToggleSaved, onDelete, onClick }) =
             </div>
 
             {/* Saved column */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <button
@@ -259,7 +259,7 @@ const LogItem = memo<LogItemProps>(({ log, onToggleSaved, onDelete, onClick }) =
                                 e.stopPropagation();
                                 onDelete(log.id);
                             }}
-                            className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors opacity-0 group-hover:opacity-100"
+                            className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                         >
                             <Trash2 size={16} />
                         </button>
@@ -398,7 +398,7 @@ const ConnectionLogsManager: React.FC<ConnectionLogsManagerProps> = ({
 
             {/* Table Header */}
             {displayedLogs.length > 0 && (
-                <div className="flex items-center gap-4 px-4 py-2 text-xs font-medium text-muted-foreground border-b border-border/30 bg-secondary/30 shrink-0">
+                <div className="hidden items-center gap-4 px-4 py-2 text-xs font-medium text-muted-foreground border-b border-border/30 bg-secondary/30 shrink-0 sm:flex">
                     <div className="w-32 shrink-0 flex items-center gap-1">
                         {t("logs.table.date")}
                         <ChevronDown size={12} />

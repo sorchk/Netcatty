@@ -37,15 +37,79 @@ function renderLoginPage({ error } = {}) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Netcatty Web Login</title>
 <style>
-  body { font-family: system-ui, sans-serif; background: #0f1115; color: #e6e8eb; display: flex; min-height: 100vh; align-items: center; justify-content: center; margin: 0; }
-  form { background: #181b22; border: 1px solid #2a2f3a; border-radius: 10px; padding: 28px; width: min(360px, 90vw); display: flex; flex-direction: column; gap: 14px; }
+  :root {
+    color-scheme: light;
+    --background: 216 33% 96%;
+    --foreground: 222 47% 12%;
+    --card: 0 0% 100%;
+    --border: 220 16% 82%;
+    --input: 220 16% 82%;
+    --input-background: 0 0% 100%;
+    --primary: 208 100% 50%;
+    --primary-foreground: 0 0% 100%;
+    --error: 0 72% 45%;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --background: 220 28% 8%;
+    --foreground: 210 40% 95%;
+    --card: 220 22% 12%;
+    --border: 220 22% 18%;
+    --input: 220 22% 18%;
+    --input-background: 220 28% 8%;
+    --primary: 200 100% 61%;
+    --primary-foreground: 220 40% 96%;
+    --error: 0 90% 71%;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --background: 220 28% 8%;
+      --foreground: 210 40% 95%;
+      --card: 220 22% 12%;
+      --border: 220 22% 18%;
+      --input: 220 22% 18%;
+      --input-background: 220 28% 8%;
+      --primary: 200 100% 61%;
+      --primary-foreground: 220 40% 96%;
+      --error: 0 90% 71%;
+    }
+  }
+  body { font-family: system-ui, sans-serif; background: hsl(var(--background)); color: hsl(var(--foreground)); display: flex; min-height: 100vh; align-items: center; justify-content: center; margin: 0; }
+  form { background: hsl(var(--card)); border: 1px solid hsl(var(--border)); border-radius: 10px; padding: 28px; width: min(360px, 90vw); display: flex; flex-direction: column; gap: 14px; }
   h1 { font-size: 18px; margin: 0; }
-  input { padding: 10px 12px; border-radius: 6px; border: 1px solid #2a2f3a; background: #0f1115; color: inherit; font-size: 14px; }
-  button { padding: 10px 12px; border: 0; border-radius: 6px; background: #3b82f6; color: #fff; font-size: 14px; cursor: pointer; }
-  .error { color: #f87171; font-size: 13px; margin: 0; }
+  input { padding: 10px 12px; border-radius: 6px; border: 1px solid hsl(var(--input)); background: hsl(var(--input-background)); color: inherit; font-size: 14px; }
+  input:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: 1px; }
+  button { padding: 10px 12px; border: 0; border-radius: 6px; background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); font-size: 14px; cursor: pointer; }
+  button:focus-visible { outline: 2px solid hsl(var(--primary)); outline-offset: 2px; }
+  .error { color: hsl(var(--error)); font-size: 13px; margin: 0; }
 </style>
+<script>
+  (function () {
+    var THEME_KEY = 'netcatty_theme_v1';
+    var root = document.documentElement;
+    var apply = function () {
+      var theme = null;
+      try {
+        theme = localStorage.getItem(THEME_KEY);
+      } catch (e) {
+        theme = null;
+      }
+      if (theme === 'dark' || theme === 'light') {
+        root.setAttribute('data-theme', theme);
+      } else {
+        root.removeAttribute('data-theme');
+      }
+    };
+    apply();
+    window.addEventListener('storage', function (event) {
+      if (event.key === THEME_KEY) apply();
+    });
+  })();
+</script>
 </head>
 <body>
 <form method="POST" action="/login">

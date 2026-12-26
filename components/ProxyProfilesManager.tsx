@@ -413,7 +413,7 @@ export const ProxyProfilesManager: React.FC<ProxyProfilesManagerProps> = ({
 
   return (
     <div className="h-full flex relative">
-      <div className={cn("flex-1 flex flex-col min-h-0 transition-all duration-200", draft && "mr-[380px]")}>
+      <div className={cn("flex-1 flex flex-col min-h-0 transition-all duration-200", draft && "md:mr-[380px]")}>
         <VaultPageHeader>
             <Button
               onClick={openCreate}
@@ -429,7 +429,7 @@ export const ProxyProfilesManager: React.FC<ProxyProfilesManagerProps> = ({
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder={t("proxyProfiles.search.placeholder")}
-                className="flex-shrink w-64"
+                className="flex-shrink w-40 min-w-0 md:w-64"
               />
               <Dropdown>
                 <DropdownTrigger asChild>

@@ -26,6 +26,7 @@ import { useWindowControls } from '../application/state/useWindowControls';
 import { isWebMode } from '../domain/webMode';
 import { useSettingsChromeStore } from '../application/state/settingsChromeStore';
 import { useI18n } from '../application/i18n/I18nProvider';
+import { useCompactViewport } from './ui/use-compact-viewport';
 import { Host, TerminalSession, Workspace } from '../types';
 import { isTabDragReorderStarted } from '../lib/tabInteractions';
 import { cn } from '../lib/utils';
@@ -338,6 +339,7 @@ const TopTabsInner: React.FC<TopTabsProps> = ({
   const [hostTreeChromeReady, setHostTreeChromeReady] = useState(false);
   const [hostTreeGutterExiting, setHostTreeGutterExiting] = useState(false);
   const [rootTabsCompact, setRootTabsCompact] = useState(false);
+  const compactViewport = useCompactViewport();
   const showWindowControls = !isMacClient && !isWebMode();
 
   // Tab reorder drag state
@@ -1170,7 +1172,7 @@ const TopTabsInner: React.FC<TopTabsProps> = ({
             label="Vaults"
             icon={VAULT_TAB_ICON}
             className="rounded"
-            compact={rootTabsCompact}
+            compact={compactViewport || rootTabsCompact}
             shortcutNumber={tabShortcutNumbers?.get('vault')}
           />
           {showSftpTab && (
@@ -1179,7 +1181,7 @@ const TopTabsInner: React.FC<TopTabsProps> = ({
               label="SFTP"
               icon={SFTP_TAB_ICON}
               className="rounded-t-md"
-              compact={rootTabsCompact}
+              compact={compactViewport || rootTabsCompact}
               shortcutNumber={tabShortcutNumbers?.get('sftp')}
             />
           )}
@@ -1313,28 +1315,32 @@ const TopTabsInner: React.FC<TopTabsProps> = ({
           style={dragRegionStyle}
           data-section="top-tabs-toolbar-actions"
         >
-          <GlobalSftpTransferCenter />
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 shrink-0 app-no-drag top-tab-utility-btn"
-                style={{ color: 'var(--top-tabs-muted, hsl(var(--muted-foreground)))' }}
-                onClick={() => window.dispatchEvent(new CustomEvent('netcatty:toggle-ai-panel', { cancelable: true }))}
-              >
-                <Sparkles size={16} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{t('topTabs.aiAssistant')}</TooltipContent>
-          </Tooltip>
-          <SyncStatusButton
-            onOpenSettings={onOpenSettings}
-            onSyncNow={onSyncNow}
-            className="h-7 w-7 shrink-0 top-tab-utility-btn"
-            style={{ color: 'var(--top-tabs-muted, hsl(var(--muted-foreground)))' }}
-          />
-          {appLockEnabled && onLockApp && (
+          {!compactViewport && <GlobalSftpTransferCenter />}
+          {!compactViewport && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 shrink-0 app-no-drag top-tab-utility-btn"
+                  style={{ color: 'var(--top-tabs-muted, hsl(var(--muted-foreground)))' }}
+                  onClick={() => window.dispatchEvent(new CustomEvent('netcatty:toggle-ai-panel', { cancelable: true }))}
+                >
+                  <Sparkles size={16} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t('topTabs.aiAssistant')}</TooltipContent>
+            </Tooltip>
+          )}
+          {!compactViewport && (
+            <SyncStatusButton
+              onOpenSettings={onOpenSettings}
+              onSyncNow={onSyncNow}
+              className="h-7 w-7 shrink-0 top-tab-utility-btn"
+              style={{ color: 'var(--top-tabs-muted, hsl(var(--muted-foreground)))' }}
+            />
+          )}
+          {!compactViewport && appLockEnabled && onLockApp && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -1350,17 +1356,19 @@ const TopTabsInner: React.FC<TopTabsProps> = ({
               <TooltipContent>{t('topTabs.lockApp')}</TooltipContent>
             </Tooltip>
           )}
-          <TopTabsQuickControls
-            theme={theme}
-            themePreference={themePreference}
-            onThemeChange={onThemeChange}
-            externalMcpEnabled={externalMcpEnabled}
-            onToggleExternalMcp={onToggleExternalMcp}
-            showExternalMcpToggle={showExternalMcpToggle}
-            windowOpacity={windowOpacity}
-            setWindowOpacity={setWindowOpacity}
-            style={{ color: 'var(--top-tabs-muted, hsl(var(--muted-foreground)))' }}
-          />
+          {!compactViewport && (
+            <TopTabsQuickControls
+              theme={theme}
+              themePreference={themePreference}
+              onThemeChange={onThemeChange}
+              externalMcpEnabled={externalMcpEnabled}
+              onToggleExternalMcp={onToggleExternalMcp}
+              showExternalMcpToggle={showExternalMcpToggle}
+              windowOpacity={windowOpacity}
+              setWindowOpacity={setWindowOpacity}
+              style={{ color: 'var(--top-tabs-muted, hsl(var(--muted-foreground)))' }}
+            />
+          )}
 
           <Tooltip>
             <TooltipTrigger asChild>

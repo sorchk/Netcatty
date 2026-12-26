@@ -138,9 +138,12 @@ unprivileged user with the sandbox enabled.
 
 ## Login and sessions
 
-- `GET /login` renders the token form. Every other route (static files and the
-  `/ws` WebSocket upgrade) requires a valid session; unauthenticated page
-  requests are redirected to `/login`.
+- `GET /login` renders the token form with light and dark themes that follow
+  the browser's color-scheme preference by default. If the app previously saved
+  an explicit theme in `netcatty_theme_v1`, the login page uses that theme
+  instead. Every other route (static files and the `/ws` WebSocket upgrade)
+  requires a valid session; unauthenticated page requests are redirected to
+  `/login`.
 - `POST /login` compares the submitted token with the configured token using
   SHA-256 and a constant-time comparison. A wrong token returns `401`. A
   correct token creates a random 256-bit session and redirects to `/` with the

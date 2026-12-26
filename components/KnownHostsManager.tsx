@@ -778,7 +778,7 @@ const KnownHostsManager: React.FC<KnownHostsManagerProps> = ({
           className={cn(
             "p-4",
             viewMode === "grid"
-              ? "grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3"
+              ? "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3"
               : "flex flex-col gap-0",
           )}
           onDragOverCapture={knownHostReorder.handleDragOverCapture}

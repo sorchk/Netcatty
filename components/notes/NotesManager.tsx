@@ -58,6 +58,7 @@ import { logger } from "../../lib/logger";
 import { cn } from "../../lib/utils";
 import { TERMINAL_SIDE_PANEL_INNER_HEADER_CLASS } from "../terminalLayer/terminalSidePanelChrome";
 import { readTextFile } from "../../lib/readTextFile";
+import { useCompactViewport } from "../ui/use-compact-viewport";
 import { buildTextFilesZipBlob } from "../../lib/textZip";
 import type { Host, VaultNote } from "../../types";
 import { Button } from "../ui/button";
@@ -435,12 +436,17 @@ export const NotesManager: React.FC<NotesManagerProps> = ({
   const { t, locale } = useI18n();
   const { openExternal } = useApplicationBackend();
   const isSidebarMode = displayMode === "sidebar";
+  const compactViewport = useCompactViewport();
+  // On compact viewports the retained vault notes page behaves like the
+  // terminal sidebar: the tree fills the page and a selected note opens as an
+  // overlay with a back button instead of sharing a fixed-width split.
+  const overlayLayout = isSidebarMode || compactViewport;
   const initialOpenNoteId = openNoteId && notes.some((note) => note.id === openNoteId)
     ? openNoteId
     : null;
   const [query, setQuery] = useState("");
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
-  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(() => initialOpenNoteId ?? (isSidebarMode ? null : notes[0]?.id ?? null));
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(() => initialOpenNoteId ?? (overlayLayout ? null : notes[0]?.id ?? null));
   const [noteEditorMode, setNoteEditorMode] = useStoredString<NoteEditorMode>(
     STORAGE_KEY_VAULT_NOTES_EDITOR_MODE,
     "edit",
@@ -687,12 +693,12 @@ export const NotesManager: React.FC<NotesManagerProps> = ({
     !queryLower || node.name.toLowerCase().includes(queryLower) || node.path.toLowerCase().includes(queryLower);
 
   useEffect(() => {
-    const nextSelection = getValidatedNoteSelectionState(sortedNotes, selectedNoteId, selectedGroup, isSidebarMode);
+    const nextSelection = getValidatedNoteSelectionState(sortedNotes, selectedNoteId, selectedGroup, overlayLayout);
     if (!nextSelection) return;
     setSelectedNoteId(nextSelection.selectedNoteId);
     setSelectedGroup(nextSelection.selectedGroup);
     setOverlayNoteId(nextSelection.overlayNoteId);
-  }, [isSidebarMode, selectedGroup, selectedNoteId, sortedNotes]);
+  }, [overlayLayout, selectedGroup, selectedNoteId, sortedNotes]);
 
   useEffect(() => {
     if (!overlayNoteId || sortedNotes.some((note) => note.id === overlayNoteId)) return;
@@ -708,7 +714,7 @@ export const NotesManager: React.FC<NotesManagerProps> = ({
     if (!openNoteId) return;
     const note = sortedNotes.find((item) => item.id === openNoteId);
     if (!note) return;
-    const nextSelection = getNoteSelectionState(note, isSidebarMode);
+    const nextSelection = getNoteSelectionState(note, overlayLayout);
     setSelectedNoteId(nextSelection.selectedNoteId);
     setSelectedGroup(nextSelection.selectedGroup);
     setOverlayNoteId(nextSelection.overlayNoteId);
@@ -716,7 +722,7 @@ export const NotesManager: React.FC<NotesManagerProps> = ({
       setExpandedGroups((current) => new Set([...current, ...ancestorNoteGroupPaths(note.group || "")]));
     }
     onOpenNoteIdHandled?.();
-  }, [isSidebarMode, onOpenNoteIdHandled, openNoteId, openNoteRequestId, sortedNotes]);
+  }, [overlayLayout, onOpenNoteIdHandled, openNoteId, openNoteRequestId, sortedNotes]);
 
   useEffect(() => {
     if (expandedPanel !== "search") return;
@@ -802,12 +808,12 @@ export const NotesManager: React.FC<NotesManagerProps> = ({
   const overlayEditorRef = useRef<InlineMarkdownEditorHandle>(null);
 
   const handleToolbarAction = useCallback((action: MarkdownActionType) => {
-    if (isSidebarMode && overlayNoteView) {
+    if (overlayLayout && overlayNoteView) {
       overlayEditorRef.current?.executeAction(action);
     } else {
       inlineEditorRef.current?.executeAction(action);
     }
-  }, [isSidebarMode, overlayNoteView]);
+  }, [overlayLayout, overlayNoteView]);
 
   const handleOutlineHeadingSelect = useCallback((heading: NoteHeadingItem, index: number) => {
     inlineEditorRef.current?.scrollToHeading(heading, index);
@@ -821,7 +827,7 @@ export const NotesManager: React.FC<NotesManagerProps> = ({
     });
     if (!created) return;
     if (group) expandPath(group);
-    const nextSelection = getNoteSelectionState(created, isSidebarMode);
+    const nextSelection = getNoteSelectionState(created, overlayLayout);
     setSelectedNoteId(nextSelection.selectedNoteId);
     setSelectedGroup(nextSelection.selectedGroup);
     setOverlayNoteId(nextSelection.overlayNoteId);
@@ -894,7 +900,7 @@ export const NotesManager: React.FC<NotesManagerProps> = ({
       if (targetGroup) expandPath(targetGroup);
 
       const lastImported = mergedNotes[mergedNotes.length - 1];
-      const nextSelection = getNoteSelectionState(lastImported, isSidebarMode);
+      const nextSelection = getNoteSelectionState(lastImported, overlayLayout);
       setSelectedNoteId(nextSelection.selectedNoteId);
       setSelectedGroup(nextSelection.selectedGroup);
       setOverlayNoteId(nextSelection.overlayNoteId);
@@ -911,7 +917,7 @@ export const NotesManager: React.FC<NotesManagerProps> = ({
       resetImportInput();
     }
   }, [
-    isSidebarMode,
+    overlayLayout,
     commitNotes,
     flushNoteDraft,
     selectedGroup,
@@ -993,7 +999,7 @@ export const NotesManager: React.FC<NotesManagerProps> = ({
     };
     commitNotes([...sortedNotesRef.current, copy]);
     if (copy.group) expandPath(copy.group);
-    const nextSelection = getNoteSelectionState(copy, isSidebarMode);
+    const nextSelection = getNoteSelectionState(copy, overlayLayout);
     setSelectedNoteId(nextSelection.selectedNoteId);
     setSelectedGroup(nextSelection.selectedGroup);
     setOverlayNoteId(nextSelection.overlayNoteId);
@@ -1002,7 +1008,7 @@ export const NotesManager: React.FC<NotesManagerProps> = ({
   const performDeleteNoteById = (noteId: string) => {
     const next = commitNotesAfterFlush((notes) => notes.filter((note) => note.id !== noteId));
     if (selectedNoteId === noteId) {
-      const nextSelection = getFallbackNoteSelectionState(next, isSidebarMode);
+      const nextSelection = getFallbackNoteSelectionState(next, overlayLayout);
       setSelectedNoteId(nextSelection.selectedNoteId);
       setSelectedGroup(nextSelection.selectedGroup);
       setOverlayNoteId(nextSelection.overlayNoteId);
@@ -1409,7 +1415,7 @@ export const NotesManager: React.FC<NotesManagerProps> = ({
             }}
             onDragEnd={resetTreeDragState}
             onClick={() => {
-              const nextSelection = getNoteSelectionState(note, isSidebarMode);
+              const nextSelection = getNoteSelectionState(note, overlayLayout);
               setSelectedNoteId(nextSelection.selectedNoteId);
               setSelectedGroup(nextSelection.selectedGroup);
               setOverlayNoteId(nextSelection.overlayNoteId);
@@ -1563,7 +1569,7 @@ export const NotesManager: React.FC<NotesManagerProps> = ({
   };
   const hasSearch = query.trim().length > 0;
   const canExpandCollapse = allGroupPaths.length > 0 && !hasSearch;
-  const shouldShowNotesTree = isSidebarMode || sortedNotes.length > 0;
+  const shouldShowNotesTree = overlayLayout || sortedNotes.length > 0;
 
   const handleTreeResizeStart = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -1652,9 +1658,9 @@ export const NotesManager: React.FC<NotesManagerProps> = ({
               // min-w-0 on the aside; overflow-hidden stays on the inner tree shell
               // so the resize separator's translate-x-1/2 hit area is not clipped.
               "relative flex min-w-0 flex-col bg-background",
-              isSidebarMode ? "flex-1" : "shrink-0 border-r border-border/60",
+              overlayLayout ? "flex-1" : "shrink-0 border-r border-border/60",
             )}
-            style={isSidebarMode ? undefined : { width: treeWidth }}
+            style={overlayLayout ? undefined : { width: treeWidth }}
           >
           <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <div className="min-w-0 flex-shrink-0 overflow-hidden">
@@ -1834,13 +1840,13 @@ export const NotesManager: React.FC<NotesManagerProps> = ({
                 draggingNoteId={draggingNoteId}
                 draggingGroupPath={draggingGroupPath}
                 creatingGroupParent={creatingGroupParent}
-                isSidebarMode={isSidebarMode}
+                isSidebarMode={overlayLayout}
                 renderRows={renderTreeRows}
               />
             </div>
           </ScrollArea>
           </div>
-          {!isSidebarMode && (
+          {!overlayLayout && (
             <div
               role="separator"
               aria-orientation="vertical"
@@ -1857,7 +1863,7 @@ export const NotesManager: React.FC<NotesManagerProps> = ({
           </aside>
         )}
 
-        {!isSidebarMode && (
+        {!overlayLayout && (
         <main
           className={cn(
             "flex min-w-0 flex-1 flex-col bg-background",
@@ -2132,7 +2138,7 @@ export const NotesManager: React.FC<NotesManagerProps> = ({
       </div>
 
       {/* Kept mounted while the panel is hidden. Do not key this on isActive. */}
-      {isSidebarMode && overlayNoteView && (
+      {overlayLayout && overlayNoteView && (
         <div className="absolute inset-0 z-30 flex min-h-0 flex-col bg-background text-foreground">
           <div className={cn(
             TERMINAL_SIDE_PANEL_INNER_HEADER_CLASS,

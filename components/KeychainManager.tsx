@@ -588,7 +588,7 @@ echo $3 >> "$FILE"`);
       <div
         className={cn(
           "flex-1 min-w-0 flex flex-col min-h-0 transition-all duration-200",
-          panel.type !== "closed" && "mr-[380px]",
+          panel.type !== "closed" && "md:mr-[380px]",
         )}
       >
         <VaultPageHeader>
@@ -658,7 +658,7 @@ echo $3 >> "$FILE"`);
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t("common.searchPlaceholder")}
-                className="flex-shrink w-64"
+                className="flex-shrink w-40 min-w-0 md:w-64"
               />
             )}
             <Dropdown>

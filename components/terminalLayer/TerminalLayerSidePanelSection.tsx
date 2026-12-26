@@ -34,6 +34,7 @@ import {
 } from '../../application/state/terminalSidePanelWidth';
 import { terminalLayoutSuppressStore } from '../../application/state/terminalLayoutSuppressStore';
 import { AI_PANEL_FORCE_HIDE_SHELL } from '../ai/aiPanelDiagnostics';
+import { useCompactViewport } from '../ui/use-compact-viewport';
 
 import {
   ToolbarCustomizeContextMenu,
@@ -594,6 +595,47 @@ function hasMountedSidePanelContent(ctx: SidePanelContext): boolean {
 
 const EMPTY_SIDE_PANEL_LAYOUTS: ReadonlyMap<string, SidePanelLayout> = new Map();
 
+export function getTerminalSidePanelShellStyle({
+  compactViewport,
+  isBottomDock,
+  shellSize,
+  availableSurfaceWidth,
+  availableSurfaceHeight,
+}: {
+  compactViewport: boolean;
+  isBottomDock: boolean;
+  shellSize: number;
+  availableSurfaceWidth: number;
+  availableSurfaceHeight: number;
+}): React.CSSProperties {
+  if (compactViewport) {
+    return {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 'var(--terminal-mobile-nav-height, 0px)',
+      width: 'auto',
+      height: 'auto',
+      maxWidth: 'none',
+      maxHeight: 'none',
+      contain: 'layout paint style',
+    };
+  }
+  return {
+    ...(isBottomDock
+      ? {
+        height: shellSize,
+        maxHeight: getTerminalSidePanelMaxHeight(availableSurfaceHeight),
+      }
+      : {
+        width: shellSize,
+        maxWidth: getTerminalSidePanelMaxWidth(availableSurfaceWidth),
+      }),
+    contain: 'layout paint style',
+  };
+}
+
 function TerminalLayerSidePanelSectionInner({ ctx }: { ctx: SidePanelContext }) {
   const pluginSidebar = usePluginTerminalSidebar({ layouts: ctx.sidePanelLayouts ?? EMPTY_SIDE_PANEL_LAYOUTS,
     getSession: ctx.getActiveTerminalSessionId ?? (() => null),
@@ -633,6 +675,7 @@ TerminalLayerSidePanelSection.displayName = 'TerminalLayerSidePanelSection';
 
 function TerminalLayerSidePanelInner({ ctx, pluginSidebar }: { ctx: SidePanelContext; pluginSidebar: ReturnType<typeof usePluginTerminalSidebar> }) {
   const activeTabId = useActiveTabId();
+  const compactViewport = useCompactViewport();
   const sidePanelOpenTabs = ctx.sidePanelOpenTabs as Map<string, SidePanelTab>;
   const sidePanelLayouts = ctx.sidePanelLayouts as Map<string, SidePanelLayout>;
   const isSidePanelOpenForCurrentTab = activeTabId ? sidePanelOpenTabs.has(activeTabId) : false;
@@ -1294,21 +1337,18 @@ function TerminalLayerSidePanelInner({ ctx, pluginSidebar }: { ctx: SidePanelCon
     <div
       ref={shellRef}
       inert={activeMagnifiedPane ? true : undefined}
-      style={{
-        ...(isBottomDock
-          ? {
-            height: shellSize,
-            maxHeight: getTerminalSidePanelMaxHeight(availableSurfaceHeight),
-          }
-          : {
-            width: shellSize,
-            maxWidth: getTerminalSidePanelMaxWidth(availableSurfaceWidth),
-          }),
-        contain: 'layout paint style',
-      }}
+      style={getTerminalSidePanelShellStyle({
+        compactViewport,
+        isBottomDock,
+        shellSize,
+        availableSurfaceWidth,
+        availableSurfaceHeight,
+      })}
       className={cn(
         'flex-shrink-0 relative z-20',
         isBottomDock ? 'w-full' : 'h-full',
+        compactViewport && 'z-40',
+        compactViewport && !isSidePanelOpenForCurrentTab && 'hidden',
         shellSize === 0 && 'overflow-hidden',
         // Bottom dock: the section is the first child of the outer flex-col
         // (stable tree position across dock changes); order-last keeps it
@@ -1318,8 +1358,9 @@ function TerminalLayerSidePanelInner({ ctx, pluginSidebar }: { ctx: SidePanelCon
       )}
       data-section="terminal-side-panel-shell"
       data-side-panel-position={sidePanelPosition}
+      data-side-panel-compact={compactViewport ? 'true' : undefined}
     >
-      {isSidePanelOpenForCurrentTab && !isAiShellForceHidden && (
+      {isSidePanelOpenForCurrentTab && !isAiShellForceHidden && !compactViewport && (
         <div
           className={cn(
             'absolute z-30',
@@ -1357,6 +1398,9 @@ function TerminalLayerSidePanelInner({ ctx, pluginSidebar }: { ctx: SidePanelCon
             : {}),
           ...(isSidePanelOpenForCurrentTab && isBottomDock
             ? { borderTop: `1px solid ${sidePanelTheme.separator}` }
+            : {}),
+          ...(compactViewport
+            ? { borderTop: 'none', borderRight: 'none', borderBottom: 'none', borderLeft: 'none' }
             : {}),
         }}
       >
@@ -1473,6 +1517,8 @@ function TerminalLayerSidePanelInner({ ctx, pluginSidebar }: { ctx: SidePanelCon
                 </div>
               </ToolbarOverflowMenu>
               <div className="flex-1" />
+              {!compactViewport && (
+                <>
               {focusedPane && (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -1546,6 +1592,8 @@ function TerminalLayerSidePanelInner({ ctx, pluginSidebar }: { ctx: SidePanelCon
                 t={t}
                 buttonColor={sidePanelTheme.mutedFg}
               />
+                </>
+              )}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Btn

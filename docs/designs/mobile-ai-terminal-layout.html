@@ -1,0 +1,1157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Netcatty Mobile Layout Proposal</title>
+<style>
+  :root {
+    --green: #1f7a63;
+    --green-dark: #145745;
+    --green-soft: #e8f3ee;
+    --mint: #f0f7f3;
+    --ink: #17211d;
+    --ink-2: #33433c;
+    --muted: #6f7f78;
+    --line: #e1e9e5;
+    --line-2: #edf2ef;
+    --bg: #f3f6f4;
+    --screen: #f8faf9;
+    --red: #c8473e;
+    --red-soft: #fdeeec;
+    --amber: #a86516;
+    --purple: #6a52b3;
+    --purple-soft: #f0ecfa;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { margin: 0; padding: 0; }
+
+  body {
+    width: 1640px;
+    height: 1230px;
+    overflow: hidden;
+    font-family: "Noto Sans CJK SC", "Noto Sans SC", "WenQuanYi Micro Hei", system-ui, sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(circle at 12% 0%, rgba(31, 122, 99, 0.10), transparent 38%),
+      radial-gradient(circle at 92% 100%, rgba(106, 82, 179, 0.06), transparent 34%),
+      var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .canvas {
+    width: 1640px;
+    height: 1230px;
+    padding: 34px 42px 28px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-bottom: 22px;
+    flex: 0 0 auto;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: var(--green);
+    background: var(--green-soft);
+    border: 1px solid #cfe4da;
+    border-radius: 999px;
+    padding: 4px 12px;
+    margin-bottom: 10px;
+  }
+
+  .badge::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 30px;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    font-weight: 800;
+  }
+
+  .sub {
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .meta {
+    text-align: right;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.7;
+    padding-bottom: 4px;
+  }
+
+  .meta strong {
+    display: block;
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .frames {
+    display: flex;
+    gap: 30px;
+    flex: 0 0 auto;
+  }
+
+  .frame {
+    width: 360px;
+    flex: 0 0 360px;
+  }
+
+  .phone {
+    width: 360px;
+    height: 776px;
+    padding: 8px;
+    border-radius: 46px;
+    background: #101713;
+    box-shadow:
+      0 26px 48px -24px rgba(18, 34, 27, 0.45),
+      0 2px 0 rgba(255, 255, 255, 0.06) inset,
+      0 0 0 1px #2b352f;
+    position: relative;
+  }
+
+  .phone::before {
+    content: "";
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 86px;
+    height: 22px;
+    border-radius: 999px;
+    background: #0a100d;
+    z-index: 30;
+  }
+
+  .screen {
+    width: 100%;
+    height: 100%;
+    border-radius: 38px;
+    overflow: hidden;
+    background: var(--screen);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+
+  .status {
+    height: 28px;
+    flex: 0 0 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 22px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink);
+    background: inherit;
+    z-index: 5;
+  }
+
+  .status .sright {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--ink-2);
+  }
+
+  .sig {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 1.5px;
+    height: 9px;
+  }
+  .sig i { display: block; width: 2.5px; border-radius: 1px; background: currentColor; }
+  .sig i:nth-child(1) { height: 3px; }
+  .sig i:nth-child(2) { height: 5px; }
+  .sig i:nth-child(3) { height: 7px; }
+  .sig i:nth-child(4) { height: 9px; }
+  .batt {
+    width: 20px;
+    height: 10px;
+    border: 1.2px solid currentColor;
+    border-radius: 3px;
+    position: relative;
+    display: inline-block;
+    margin-left: 2px;
+  }
+  .batt::after {
+    content: "";
+    position: absolute;
+    inset: 1.5px;
+    right: 7px;
+    border-radius: 1px;
+    background: currentColor;
+  }
+  .batt::before {
+    content: "";
+    position: absolute;
+    right: -3px;
+    top: 2.5px;
+    width: 2px;
+    height: 4px;
+    border-radius: 0 1px 1px 0;
+    background: currentColor;
+  }
+
+  .topbar {
+    height: 44px;
+    flex: 0 0 44px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px;
+    background: #fbfdfc;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .ib {
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--ink-2);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    flex: 0 0 auto;
+  }
+  .ib svg { width: 17px; height: 17px; }
+
+  .tab-title {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 8px;
+    height: 30px;
+    border-radius: 9px;
+    background: #eef4f1;
+    border: 1px solid #dde8e2;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .tab-title .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #22a06b;
+    box-shadow: 0 0 0 3px rgba(34, 160, 107, 0.14);
+    flex: 0 0 auto;
+  }
+  .tab-title .sub-t {
+    color: var(--muted);
+    font-weight: 500;
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* current (broken) */
+  .old-tabs {
+    height: 38px;
+    flex: 0 0 38px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px;
+    background: #fbfdfc;
+    border-bottom: 1px solid var(--line);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .old-tabs .root { padding: 4px 5px; border-radius: 6px; }
+  .old-tabs .active {
+    background: #eef4f1;
+    border: 1px solid #dde8e2;
+    border-radius: 7px;
+    padding: 4px 8px;
+    color: var(--ink);
+    font-weight: 600;
+    display: table-cell;
+  }
+  .old-tabs .tiny-dot {
+    display: inline-block;
+    width: 5px; height: 5px; border-radius: 50%; background: #22a06b; margin-left: 4px; vertical-align: middle;
+  }
+  .old-tabs .icons { margin-left: auto; display: flex; gap: 7px; font-size: 12px; }
+
+  .old-split {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: row;
+  }
+
+  .old-ai {
+    width: 60%;
+    flex: 0 0 60%;
+    background: #edf5f0;
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    padding: 8px 7px 8px;
+    position: relative;
+  }
+  .old-ai-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 700;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .old-ai-head .light { font-weight: 500; color: var(--muted); font-size: 10px; }
+  .old-ai-head .mini { display: flex; gap: 5px; color: #6e7d76; font-size: 11px; }
+  .old-ai-empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-size: 10px;
+    line-height: 1.65;
+    color: #8a9792;
+    padding: 0 10px;
+  }
+  .old-ai-recent {
+    font-size: 9.5px;
+    color: #8a9792;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 0 2px 7px;
+  }
+  .old-ai-recent .row { display: flex; justify-content: space-between; gap: 4px; color: #51625a; white-space: nowrap; overflow: hidden; }
+  .old-ai-recent .row span:last-child { color: #9aa6a1; font-size: 8.5px; }
+  .old-composer {
+    border: 1px solid #d7e2dc;
+    background: rgba(255, 255, 255, 0.72);
+    border-radius: 12px;
+    padding: 7px 7px 5px;
+    font-size: 9.5px;
+    color: #8b9993;
+    line-height: 1.4;
+  }
+  .old-composer .crow {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 8px;
+    font-size: 8.5px;
+    white-space: nowrap;
+  }
+  .old-composer .csend {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: #e6eeea; border: 1px solid #d4dfd9;
+    display: flex; align-items: center; justify-content: center;
+    margin-left: auto;
+    font-size: 11px;
+  }
+  .old-term {
+    width: 40%;
+    flex: 0 0 40%;
+    background: #fff;
+    padding: 6px 5px;
+    font-family: "Noto Sans Mono", "Noto Sans Mono CJK SC", monospace;
+    font-size: 9.2px;
+    line-height: 1.55;
+    color: #26332d;
+    white-space: pre-wrap;
+    word-break: break-all;
+    overflow: hidden;
+    position: relative;
+  }
+  .old-term .pmt { color: #146e57; }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border-radius: 999px;
+    padding: 3px 8px;
+    font-size: 9.5px;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .chip.red { background: #fff5f4; border: 1px solid #f2c4bf; color: var(--red); }
+  .chip.green { background: #f3faf6; border: 1px solid #bfe1d2; color: var(--green-dark); }
+  .chip.purple { background: #f7f4ff; border: 1px solid #d9cff4; color: var(--purple); }
+  .chip.plain { background: rgba(255,255,255,0.86); border: 1px solid var(--line); color: var(--ink-2); }
+  .float-chip {
+    position: absolute;
+    z-index: 8;
+    box-shadow: 0 6px 14px -8px rgba(20, 40, 32, 0.35);
+  }
+
+  /* terminal page */
+  .term {
+    flex: 1;
+    min-height: 0;
+    background: #fff;
+    padding: 12px 12px 8px;
+    font-family: "Noto Sans Mono", "Noto Sans Mono CJK SC", monospace;
+    font-size: 10.4px;
+    line-height: 1.62;
+    color: #1d2b25;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow: hidden;
+    position: relative;
+  }
+  .term .pmt { color: #14745b; }
+  .term .cmd { color: #17211d; font-weight: 600; }
+  .term .dim { color: #63736c; }
+  .term .ok { color: #1d8a5f; font-weight: 600; }
+  .term .cur {
+    display: inline-block;
+    width: 7px;
+    height: 13px;
+    background: #1f7a63;
+    vertical-align: -2px;
+    margin-left: 2px;
+    opacity: 0.85;
+  }
+
+  .keys {
+    flex: 0 0 42px;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px;
+    background: #fbfdfc;
+    border-top: 1px solid var(--line);
+  }
+  .key {
+    flex: 1;
+    height: 28px;
+    border-radius: 8px;
+    background: #f1f5f3;
+    border: 1px solid #dde6e1;
+    color: #405149;
+    font-size: 10px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+  }
+  .key.wide { flex: 1.35; }
+
+  .nav {
+    flex: 0 0 60px;
+    height: 60px;
+    background: #fbfdfc;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: stretch;
+    padding: 4px 16px 12px;
+    gap: 4px;
+    position: relative;
+  }
+  .nav .item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 9.5px;
+    font-weight: 600;
+    color: #7b8882;
+    position: relative;
+    border-radius: 10px;
+  }
+  .nav .item svg { width: 18px; height: 18px; }
+  .nav .item.active { color: var(--green); }
+  .nav .item.active::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    width: 20px;
+    height: 3px;
+    border-radius: 0 0 3px 3px;
+    background: var(--green);
+  }
+  .home-ind {
+    position: absolute;
+    bottom: 5px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 104px;
+    height: 3px;
+    border-radius: 2px;
+    background: #ccd7d1;
+    z-index: 40;
+  }
+
+  /* AI page */
+  .ai-screen { background: #f7faf8; }
+  .ai-top {
+    height: 46px;
+    flex: 0 0 46px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px;
+    background: #fbfdfc;
+    border-bottom: 1px solid var(--line);
+  }
+  .ai-mark {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: var(--green-soft);
+    color: var(--green);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+  .ai-mark svg { width: 15px; height: 15px; }
+  .ai-title {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .ai-title .chev { color: #8b9892; font-size: 10px; }
+  .ai-title .opt { font-size: 10px; font-weight: 500; color: var(--muted); margin-left: 3px; }
+
+  .ctx {
+    flex: 0 0 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 14px;
+    background: var(--mint);
+    border-bottom: 1px solid #e2ede7;
+    font-size: 10px;
+    color: #45564e;
+  }
+  .ctx .dot { width: 6px; height: 6px; border-radius: 50%; background: #22a06b; }
+  .ctx b { color: #233b32; font-weight: 700; }
+  .ctx .right { margin-left: auto; color: #687a72; }
+
+  .chat {
+    flex: 1;
+    min-height: 0;
+    padding: 14px 12px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: hidden;
+    position: relative;
+  }
+  .msg-user {
+    align-self: flex-end;
+    max-width: 82%;
+    background: #dff0e7;
+    color: #173327;
+    border: 1px solid #cfe5d9;
+    border-radius: 14px 14px 4px 14px;
+    padding: 8px 11px;
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+  .msg-ai {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+  }
+  .avatar {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    border-radius: 8px;
+    background: var(--green-soft);
+    color: var(--green);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+  }
+  .ai-body {
+    flex: 1;
+    min-width: 0;
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: #26362f;
+  }
+  .ai-body p { margin: 0 0 7px; }
+  .ai-body p:last-child { margin-bottom: 0; }
+  .ai-body .note { color: #6c7d75; font-size: 11px; }
+  .code-card {
+    background: #12231c;
+    border-radius: 12px;
+    padding: 9px 10px;
+    margin: 0 0 8px;
+    color: #d7eee3;
+    font-family: "Noto Sans Mono", monospace;
+    font-size: 10px;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+  .code-card .c1 { color: #8fb6a6; }
+  .code-card .c2 { color: #f0fbf6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .code-card .c3 { color: #86e0b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .run-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 9px;
+    border: 1px solid #2b6655;
+    background: #1d4d3f;
+    color: #d9f5e8;
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-family: "Noto Sans CJK SC", sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .composer {
+    flex: 0 0 auto;
+    padding: 8px 10px 10px;
+    background: #f7faf8;
+  }
+  .comp-box {
+    background: #fff;
+    border: 1px solid #d9e4de;
+    border-radius: 16px;
+    padding: 10px 10px 8px;
+    box-shadow: 0 8px 20px -16px rgba(20, 40, 32, 0.35);
+  }
+  .comp-placeholder {
+    font-size: 11.5px;
+    color: #8e9b95;
+    padding: 1px 2px 9px;
+  }
+  .comp-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 9px;
+    background: #f2f6f4;
+    border: 1px solid #e1e9e5;
+    color: #4d5f57;
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .pill svg { width: 13px; height: 13px; }
+  .pill select, .pill .cv { font-size: 10px; color: #6c7c74; }
+  .pill .chev { font-size: 8px; color: #8b9892; }
+  .comp-row .spacer { flex: 1; }
+  .send {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--green);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    flex: 0 0 auto;
+  }
+  .send svg { width: 15px; height: 15px; }
+
+  /* bottom sheet concept B */
+  .sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 332px;
+    background: #f4f9f6;
+    border-radius: 22px 22px 0 0;
+    border-top: 1px solid #d8e6de;
+    box-shadow: 0 -18px 40px -24px rgba(17, 40, 30, 0.55);
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    padding: 0 10px 12px;
+  }
+  .sheet .handle {
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: #c3d3ca;
+    margin: 7px auto 4px;
+    flex: 0 0 4px;
+  }
+  .sheet-head {
+    height: 34px;
+    flex: 0 0 34px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .sheet-head .left { display: flex; align-items: center; gap: 6px; }
+  .sheet-head .left .spark { color: var(--green); }
+  .sheet-head .right { display: flex; gap: 8px; color: #73857c; font-size: 12px; }
+  .sheet-body {
+    flex: 1;
+    min-height: 0;
+    padding: 3px 2px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    overflow: hidden;
+  }
+  .sheet-body .msg-user { font-size: 10px; padding: 5px 9px; max-width: 75%; border-radius: 11px 11px 3px 11px; }
+  .sheet-body .msg-ai { font-size: 10.5px; gap: 5px; }
+  .sheet-body .avatar { width: 20px; height: 20px; flex-basis: 20px; font-size: 10px; border-radius: 6px; }
+  .sheet-body .ai-body { font-size: 10.5px; line-height: 1.5; }
+  .sheet-body .code-card { padding: 6px 8px; font-size: 9.5px; margin-bottom: 4px; border-radius: 9px; }
+  .sheet-input {
+    flex: 0 0 auto;
+    height: 38px;
+    border: 1px solid #d7e3dc;
+    background: #fff;
+    border-radius: 12px;
+    padding: 0 6px 0 11px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #8c9a93;
+  }
+  .sheet-input .send { width: 26px; height: 26px; }
+  .sheet-input .send svg { width: 13px; height: 13px; }
+
+  /* captions */
+  .caption {
+    margin-top: 14px;
+    padding: 0 4px;
+  }
+  .cap-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--ink);
+    letter-spacing: -0.005em;
+  }
+  .tag {
+    font-size: 10px;
+    font-weight: 700;
+    border-radius: 999px;
+    padding: 2px 8px;
+    line-height: 1.5;
+    letter-spacing: 0.02em;
+  }
+  .tag.recommend { background: var(--green); color: #fff; }
+  .tag.problem { background: var(--red-soft); color: var(--red); border: 1px solid #f2c7c2; }
+  .tag.optional { background: var(--purple-soft); color: var(--purple); border: 1px solid #dcd2f5; }
+  .cap-desc {
+    margin-top: 7px;
+    font-size: 11.5px;
+    line-height: 1.65;
+    color: #5b6d65;
+  }
+  .cap-desc b { color: #23382f; font-weight: 700; }
+  .cap-desc .li {
+    display: flex;
+    gap: 6px;
+    margin-top: 3px;
+  }
+  .cap-desc .li::before {
+    content: "";
+    flex: 0 0 4px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #8fa69b;
+    margin-top: 6px;
+  }
+
+  /* footer */
+  .footer {
+    margin-top: auto;
+    display: flex;
+    gap: 14px;
+    flex: 0 0 auto;
+  }
+  .fcard {
+    flex: 1;
+    background: rgba(255, 255, 255, 0.78);
+    border: 1px solid #dde7e1;
+    border-radius: 14px;
+    padding: 11px 14px;
+    min-height: 66px;
+  }
+  .fcard .ft {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--ink);
+    margin-bottom: 3px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .fcard .ft .num {
+    width: 16px; height: 16px; border-radius: 5px;
+    background: var(--green-soft); color: var(--green);
+    font-size: 9px; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .fcard .fd {
+    font-size: 10.5px;
+    line-height: 1.55;
+    color: #5f7169;
+  }
+  .fcard .fd b { color: #2a4036; }
+</style>
+</head>
+<body>
+<div class="canvas">
+
+  <div class="page-head">
+    <div>
+      <div class="badge">NETCATTY · MOBILE LAYOUT PROPOSAL</div>
+      <h1>移动端布局提案：Catty AI × 终端运维</h1>
+      <div class="sub">触发宽度：视口 &lt; 768px（复用 useCompactViewport）· 目标：竖屏手机 / 移动浏览器 · 桌面双栏布局保持不变</div>
+    </div>
+    <div class="meta">
+      <strong>布局草图 v0 · 待确认后实施</strong>
+      产品代码尚未改动
+    </div>
+  </div>
+
+  <div class="frames">
+
+    <!-- ============ 1. CURRENT ============ -->
+    <div class="frame">
+      <div class="phone">
+        <div class="screen">
+          <div class="status">
+            <span>15:43</span>
+            <span class="sright"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"></span></span>
+          </div>
+          <div class="old-tabs">
+            <span class="root">Vaults</span>
+            <span class="root">SFTP</span>
+            <span class="active">xdev<span class="tiny-dot"></span></span>
+            <span class="icons"><span>⋮</span><span>⇅</span><span>✦</span><span>⚙</span></span>
+          </div>
+          <div class="old-split">
+            <div class="old-ai">
+              <div class="old-ai-head">
+                <span>✦ Catty Agent <span class="light">▾</span></span>
+                <span class="mini"><span>↶</span><span>↓</span><span>◷</span><span>＋</span></span>
+              </div>
+              <div class="old-ai-empty">询问服务器相关问题、执行命令或获取配置帮助。</div>
+              <div class="old-ai-recent">
+                <div class="row"><span>如图配置后怎么不能访问</span><span>3小时前</span></div>
+                <div class="row"><span>查看项目Git仓库地址</span><span>12月18日</span></div>
+              </div>
+              <div class="old-composer">
+                向 Catty 发送消息 – @ 引用上下文, / 使用命令
+                <div class="crow">
+                  <span>＋</span>
+                  <span>⚙ 思考强度</span>
+                  <span>⚡ 自动</span>
+                  <span class="csend">↑</span>
+                </div>
+              </div>
+            </div>
+            <div class="old-term">
+<span class="pmt">sorc@xdev:~$</span> cat /etc/os-release
+PRETTY_NAME="Ubuntu 24.04.1 LTS"
+This system has been minimized by removing packages and content that are not required on a system that users do not log into.
+To restore this content, run 'unminimize'.
+Last login: Sat Dec 26 12:43:40 2026 from 100.96.68.56
+<span class="pmt">sorc@xdev:~$</span> █
+              <span class="float-chip chip red" style="bottom:8px; right:5px; font-size:9px; padding:2px 6px;">终端 ≈ 140px</span>
+            </div>
+          </div>
+          <div class="home-ind"></div>
+        </div>
+      </div>
+      <div class="caption">
+        <div class="cap-head">现状：左右并排 <span class="tag problem">问题</span></div>
+        <div class="cap-desc">
+          360px 被切成 AI 60% + 终端 40%：终端每行只剩十几个字符，日志与命令严重折行；顶部 Tab/图标与双侧工具栏进一步压缩高度，AI 输入区也被挤成窄条。
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 2. OPTION A - TERMINAL ============ -->
+    <div class="frame">
+      <div class="phone">
+        <div class="screen">
+          <div class="status">
+            <span>15:43</span>
+            <span class="sright"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"></span></span>
+          </div>
+          <div class="topbar">
+            <span class="ib">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+            </span>
+            <span class="tab-title"><span class="dot"></span>xdev <span class="sub-t">bash</span></span>
+            <span class="ib">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            </span>
+            <span class="ib"><span style="font-size:18px; line-height:1;">⋯</span></span>
+          </div>
+          <div class="term">
+<span class="dim">Last login: Sat Dec 26 12:43:40 2026</span>
+<span class="pmt">sorc@xdev:~$</span> <span class="cmd">systemctl status nginx</span>
+<span class="ok">●</span> nginx.service - A high performance web server
+     Loaded: loaded (/lib/systemd/system/nginx.service)
+     Active: <span class="ok">active (running)</span> since 12:43:50 CST
+   Main PID: 2311 (nginx)
+<span class="pmt">sorc@xdev:~$</span> <span class="cur"></span>
+            <span class="float-chip chip green" style="top:10px; right:9px;">终端全宽 · 100%</span>
+          </div>
+          <div class="keys">
+            <span class="key">Esc</span>
+            <span class="key">Tab</span>
+            <span class="key">Ctrl</span>
+            <span class="key">←</span>
+            <span class="key">↑</span>
+            <span class="key">↓</span>
+            <span class="key">→</span>
+          </div>
+          <div class="nav">
+            <span class="item active">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l5 6-5 6M12 18h7"/></svg>
+              终端
+            </span>
+            <span class="item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.7 4.6L18 9.3l-4.3 1.7L12 15.6l-1.7-4.6L6 9.3l4.3-1.7L12 3z"/><path d="M18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z"/></svg>
+              Catty
+            </span>
+            <span class="item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>
+              工具
+            </span>
+          </div>
+          <div class="home-ind"></div>
+        </div>
+      </div>
+      <div class="caption">
+        <div class="cap-head">方案 A · 终端页 <span class="tag recommend">推荐</span></div>
+        <div class="cap-desc">
+          <b>单栏全屏 + 底部切换。</b>终端默认占满整屏；主机树/会话列表收进左侧抽屉，当前会话做成顶部横向胶囊；底部固定三键「终端 / Catty / 工具」。终端快捷键条可折叠，适配手机软键盘。
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 3. OPTION A - AI ============ -->
+    <div class="frame">
+      <div class="phone">
+        <div class="screen ai-screen">
+          <div class="status">
+            <span>15:43</span>
+            <span class="sright"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"></span></span>
+          </div>
+          <div class="ai-top">
+            <span class="ai-mark">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.7 4.6L18 9.3l-4.3 1.7L12 15.6l-1.7-4.6L6 9.3l4.3-1.7L12 3z"/><path d="M18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z"/></svg>
+            </span>
+            <span class="ai-title">Catty Agent <span class="chev">▾</span><span class="opt">思考 · 自动</span></span>
+            <span class="ib">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M12 8v4l2.6 1.7"/></svg>
+            </span>
+            <span class="ib">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            </span>
+            <span class="ib"><span style="font-size:18px; line-height:1;">⋯</span></span>
+          </div>
+          <div class="ctx">
+            <span class="dot"></span> 当前主机 <b>xdev</b> · <b>bash</b>
+            <span class="right">自动审批 ▾</span>
+          </div>
+          <div class="chat">
+            <div class="msg-user">nginx 突然 502，帮我看看日志</div>
+            <div class="msg-ai">
+              <span class="avatar">✦</span>
+              <div class="ai-body">
+                <p>先确认 nginx 错误日志：</p>
+                <div class="code-card">
+                  <div class="c1"># 查看最近 50 行错误日志</div>
+                  <div class="c2">$ tail -n 50 /var/log/nginx/error.log</div>
+                  <div class="c3">→ 发现 upstream timed out</div>
+                  <div class="run-btn">
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l5 6-5 6M12 18h7"/></svg>
+                    在终端中运行
+                  </div>
+                </div>
+                <p class="note">日志显示上游超时，接着检查后端 3000 端口是否存活。</p>
+              </div>
+            </div>
+            <span class="float-chip chip green" style="top:8px; right:10px;">全屏对话 · 不再挤压</span>
+          </div>
+          <div class="composer">
+            <div class="comp-box">
+              <div class="comp-placeholder">向 Catty 发送消息…</div>
+              <div class="comp-row">
+                <span class="pill">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                </span>
+                <span class="pill">✦ 思考 · 自动 <span class="chev">▾</span></span>
+                <span class="spacer"></span>
+                <span class="send">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+                </span>
+              </div>
+            </div>
+          </div>
+          <div class="nav">
+            <span class="item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l5 6-5 6M12 18h7"/></svg>
+              终端
+            </span>
+            <span class="item active">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.7 4.6L18 9.3l-4.3 1.7L12 15.6l-1.7-4.6L6 9.3l4.3-1.7L12 3z"/><path d="M18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z"/></svg>
+              Catty
+            </span>
+            <span class="item">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>
+              工具
+            </span>
+          </div>
+          <div class="home-ind"></div>
+        </div>
+      </div>
+      <div class="caption">
+        <div class="cap-head">方案 A · Catty 全屏页 <span class="tag recommend">推荐</span></div>
+        <div class="cap-desc">
+          与终端页共用底部栏，一次点击切换；<b>终端在后台保活</b>，命令与输出不中断。AI 会话、历史、输入框、代码块和「在终端中运行 / 填入命令」按钮全屏展开，输入区贴着软键盘。
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 4. OPTION B - SHEET ============ -->
+    <div class="frame">
+      <div class="phone">
+        <div class="screen">
+          <div class="status">
+            <span>15:43</span>
+            <span class="sright"><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"></span></span>
+          </div>
+          <div class="topbar">
+            <span class="ib">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+            </span>
+            <span class="tab-title"><span class="dot"></span>xdev <span class="sub-t">bash</span></span>
+            <span class="ib">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            </span>
+            <span class="ib"><span style="font-size:18px; line-height:1;">⋯</span></span>
+          </div>
+          <div class="term" style="padding-bottom: 120px;">
+<span class="dim">Last login: Sat Dec 26 12:43:40 2026</span>
+<span class="pmt">sorc@xdev:~$</span> <span class="cmd">tail -n 50 /var/log/nginx/error.log</span>
+<span class="dim">2026/12/26 15:41:02 [error] connect() failed</span>
+<span class="dim">2026/12/26 15:41:07 [error] upstream timed out</span>
+<span class="pmt">sorc@xdev:~$</span> <span class="cur"></span>
+            <span class="float-chip chip green" style="top:10px; right:9px;">终端仍全宽</span>
+          </div>
+          <div class="sheet">
+            <div class="handle"></div>
+            <div class="sheet-head">
+              <span class="left"><span class="spark">✦</span> Catty Agent <span style="font-weight:500; font-size:10px; color:#7b8c84;">· xdev</span></span>
+              <span class="right"><span>⤢</span><span>×</span></span>
+            </div>
+            <div class="sheet-body">
+              <div class="msg-user">502 了，查下 upstream</div>
+              <div class="msg-ai">
+                <span class="avatar">✦</span>
+                <div class="ai-body">
+                  <p>错误日志显示 upstream timed out，先检查后端 3000 端口：</p>
+                  <div class="code-card">
+                    <div class="c2">$ ss -ltnp | grep :3000</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="sheet-input">
+              <span>继续问 Catty…</span>
+              <span class="send">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+              </span>
+            </div>
+          </div>
+          <div class="home-ind" style="background:#c3d3ca; z-index:30;"></div>
+        </div>
+      </div>
+      <div class="caption">
+        <div class="cap-head">方案 B · 底部抽屉 <span class="tag optional">备选 / 可后置</span></div>
+        <div class="cap-desc">
+          终端仍全宽，AI 以 <b>可上拉 / 下拉的抽屉</b>覆盖下方约 45%：边看日志边问，一次看到两边。代价是无法给键盘留足高度、对话内容受限，需要额外的拖拽与键盘避让逻辑。
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="footer">
+    <div class="fcard">
+      <div class="ft"><span class="num">1</span>推荐路线：方案 A</div>
+      <div class="fd">先做 <b>单栏全屏 + 底部切换</b>：终端默认全宽，Catty、SFTP/历史/设置等侧栏工具都改为整屏页面；侧栏 split 数据模型保留，只改 compact 呈现层。</div>
+    </div>
+    <div class="fcard">
+      <div class="ft"><span class="num">2</span>二期增强：方案 B</div>
+      <div class="fd">在 A 的基础上增加 <b>AI 抽屉 Peek 模式</b>（上拉全屏 / 下拉收起），适合边看输出边问；拖拽、键盘和 xterm 重排复杂度更高，可单独迭代。</div>
+    </div>
+    <div class="fcard">
+      <div class="ft"><span class="num">3</span>保持不动</div>
+      <div class="fd">桌面 ≥768px 双栏布局、xterm 主题与会话状态、AI 会话与工具审批逻辑、workspace/split 数据模型；只新增 compact 断点下的呈现与交互。</div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

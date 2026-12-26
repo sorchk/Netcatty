@@ -252,6 +252,22 @@ test("GET /login renders a token form and static assets are served", async (t) =
   assert.match(assetResponse.headers.get("content-type"), /^text\/javascript/);
 });
 
+test("GET /login supports light and dark themes and follows the system by default", async (t) => {
+  const { base } = await setup(t);
+
+  const response = await fetch(`${base}/login`);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+
+  assert.match(html, /<meta name="color-scheme" content="light dark">/i);
+  assert.match(html, /color-scheme:\s*light/);
+  assert.match(html, /@media \(prefers-color-scheme: dark\)/);
+  assert.match(html, /:root\[data-theme="dark"\]/);
+  assert.match(html, /:root:not\(\[data-theme="light"\]\)/);
+  assert.match(html, /localStorage\.getItem\(THEME_KEY\)/);
+  assert.match(html, /netcatty_theme_v1/);
+});
+
 test("static routes require a session and redirect to /login", async (t) => {
   const { base } = await setup(t);
 
