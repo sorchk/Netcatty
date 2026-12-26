@@ -3,17 +3,17 @@
 This repository is a fork of `binaricat/Netcatty` that carries Web Service Mode.
 Use this guide before merging upstream `main` into this fork's `main`.
 
-## Current baseline (2026-12-25)
+## Current baseline (2026-12-26)
 
 - Origin: `git@github.com:sorchk/Netcatty.git`
 - Upstream: `https://github.com/binaricat/Netcatty.git`
 - Integration branch: `main`
-- Last synced upstream commit: `d0d5de342`
-- Fork HEAD at baseline: `d2fca52c4`
-- Divergence: 24 commits ahead of `upstream/main`, 0 behind
-- Net diff vs `upstream/main`: 82 files changed, 7,390 insertions(+), 133 deletions(-)
-  - 36 new files (~6,832 lines)
-  - 46 modified existing files (+558 / -133)
+- Last synced upstream commit: `b7db0172e`
+- Fork HEAD at baseline: `94038a1ce`
+- Divergence: 29 commits ahead of `upstream/main`, 0 behind
+- Net diff vs `upstream/main`: 108 files changed, 10,381 insertions(+), 321 deletions(-)
+  - 45 new files (~9,213 lines)
+  - 63 modified existing files (+1,168 / -321)
 - Use `main`. The `web-service-mode` branches are older snapshots.
 
 Update this block after every upstream merge. To refresh the numbers:
