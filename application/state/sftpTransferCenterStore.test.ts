@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { UploadController } from "../../lib/uploadController";
+import { registerExternalUploadController, unregisterExternalUploadController } from "./sftp/externalUploadRuntime";
 import { serializeSftpTransferCenter } from "../../domain/sftpTransferCenter";
 import type { TransferTask } from "../../domain/models";
 import { createSftpTransferCenterStore } from "./sftpTransferCenterStore";
@@ -52,6 +54,16 @@ test("restored cancellation only removes the matching local directory stage", as
   }
   assert.equal(cleaned.get("legacy"), "/target/docs.netcatty-legacy.part");
   assert.equal(cleaned.get("pane"), "/target/docs.netcatty-pane.part");
+});
+
+test("finishing a reconnecting transfer clears badge attention despite a stale flag (#3570)", () => {
+  for (const status of ["completed", "cancelled"] as const) {
+    const store = createSftpTransferCenterStore();
+    store.publishOwner("panel", [{ ...makeTask("a", "pending"), reconnectRequired: true }]);
+    assert.deepEqual(store.getBadgeSnapshot(), { count: 1, hasAttention: true });
+    store.patchTask("a", { status });
+    assert.deepEqual(store.getBadgeSnapshot(), { count: 0, hasAttention: false });
+  }
 });
 
 test("store aggregates owner snapshots without duplicating tasks", () => {
@@ -1810,9 +1822,13 @@ test("orphan compressed upload resume and cancel keep using the compression job"
     controlKind: "compressed-upload",
   } as TransferTask]);
 
+  const batch = new UploadController();
+  registerExternalUploadController("compressed-2", batch);
+  t.after(() => unregisterExternalUploadController(batch));
   await store.resume("compressed-2");
   assert.equal(store.getSnapshot().tasks[0]?.status, "transferring");
   await store.cancel("compressed-2");
+  assert.equal(batch.isCancelled(), false);
 
   assert.deepEqual(calls, ["resume:compressed-2", "cancel:compressed-2"]);
   assert.equal(store.getSnapshot().tasks[0]?.status, "cancelled");

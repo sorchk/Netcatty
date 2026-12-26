@@ -208,7 +208,7 @@ function buildSnapshot(tasks: readonly TransferTask[]): SftpTransferCenterSnapsh
   };
 }
 
-function buildBadgeSnapshot(tasks: readonly TransferTask[]): { count: number; hasAttention: boolean } {
+export function buildBadgeSnapshot(tasks: readonly TransferTask[]): { count: number; hasAttention: boolean } {
   const topLevelTasks = tasks.filter((task) => !task.parentTaskId);
   return {
     count: topLevelTasks.filter((task) =>
@@ -218,7 +218,7 @@ function buildBadgeSnapshot(tasks: readonly TransferTask[]): { count: number; ha
       task.status === "attention"
       || task.status === "failed"
       || task.status === "interrupted"
-      || task.reconnectRequired === true
+      || (task.reconnectRequired === true && task.status !== "completed" && task.status !== "cancelled")
     ),
   };
 }
@@ -877,10 +877,9 @@ export function createSftpTransferCenterStore(persistence?: StorePersistence): S
     let action = requestedAction;
     let controller = resolveLiveController(taskId);
     let task = tasks.find((candidate) => candidate.id === taskId);
-    if (action === "cancel") {
-      // External folder walks outlive their originating panel. Stop their
-      // process-level controller from the same global cancel entry used by all
-      // transfer UIs, whether or not the terminal tab still exists.
+    if (action === "cancel" && task?.controlKind !== "compressed-upload") {
+      // External folder walks outlive their originating panel. Compressed jobs
+      // use the job-specific cancel below, never the shared drop controller.
       await cancelExternalUploadRuntime(taskId);
     }
     // Compressed soft-control is process-global: do not gate on a live panel owner.
